@@ -1,0 +1,1618 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padrón de hogares – Familias y agenda</title>
+<meta name="description" content="Herramienta que lee un padrón de hogares en Excel dentro del navegador. Busca una familia por el DNI de la titular y muestra a la titular, sus miembros objetivo y miembros de hogar con edad calculada al día, establecimiento de salud, institución educativa y hasta tres celulares. También muestra una agenda por día o semana de controles de crecimiento, vacunas y hierro según la edad, y descarga el Excel actualizado.">
+<meta name="theme-color" content="#0f6b5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  /* VOICE: herramienta de trabajo de campo, clara y sobria
+     IDEA: ficha familiar de un expediente
+     PICTURE: la ficha del hogar es el centro de la pantalla
+     COLOUR/TYPE: verde institucional, tinta oscura, fondo blanco roto; fuente del sistema
+     LAYOUT: buscador arriba, ficha debajo; pestañas Familias | Agenda */
+  :root{color-scheme:light;--bg:#f5f4ef;--card:#fff;--ink:#1c2321;--mute:#5f6965;--line:#e1dfd6;--acc:#0f6b5c;--acc2:#e4f1ed;--warn:#a4441c;--warn2:#fbeee7;--blue:#24508f;--blue2:#e8eef8;--amb:#7a5a00;--amb2:#f6efd9}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip}
+  header{background:var(--acc);color:#fff;padding:16px max(4vw,16px)}
+  header h1{margin:0;font-size:20px}
+  header p{margin:2px 0 0;opacity:.85;font-size:13px}
+  main{max-width:1200px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  h2{font-size:16px;margin:0 0 10px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+  label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+  select,input,textarea,button{font:inherit}
+  select,input{padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:16px;min-height:40px}
+  input:focus,select:focus,button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+  button{padding:8px 14px;border-radius:7px;border:1px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer;min-height:40px}
+  button.sec{background:#fff;color:var(--acc)}
+  button.sm{padding:4px 10px;font-size:13px;min-height:32px}
+  .note{font-size:13px;color:var(--mute);margin:6px 0 0}
+  .alert{background:var(--warn2);border:1px solid #f0cdb9;color:var(--warn);border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:2px}
+  .tabs button{white-space:nowrap;flex:none}
+  .tabs button{background:#fff;color:var(--acc)}
+  .tabs button[aria-selected=true]{background:var(--acc);color:#fff}
+  .tag{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600;white-space:nowrap}
+  .MO{background:#dff0e6;color:#0b5a3a} .MH{background:#e0f3fb;color:#0a7fb8} .VER{background:var(--warn2);color:var(--warn)}
+  .t-CRED{background:var(--acc2);color:var(--acc)} .t-Vacuna{background:var(--blue2);color:var(--blue)}
+  .t-Hierro,.t-Hemoglobina{background:var(--amb2);color:var(--amb)} .t-Prenatal,.t-Cita{background:#f3e8f5;color:#6d2f7b}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;color:var(--mute);font-weight:600;background:#fff}
+  .scroll{overflow-x:auto}
+  .empty{color:var(--mute);padding:20px;text-align:center}
+  .est{font-size:11px;color:var(--mute)} .real{font-size:11px;color:var(--acc);font-weight:600}
+  .late{color:var(--warn);font-weight:600}
+  a.wa{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;background:#1f8f4e;color:#fff;text-decoration:none;white-space:nowrap}
+  textarea{width:100%;min-height:240px;font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:7px;padding:10px}
+  details summary{cursor:pointer;font-weight:600}
+  .hidden{display:none!important}
+  @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="hdr">
+    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet</p></div>
+    <div class="estado-red">
+      <span id="redEstado" class="pill">…</span>
+      <span id="colaEstado" class="pill hidden"></span>
+      <button id="btnEnviar" class="hdr-btn hidden">Enviar pendientes</button>
+      <button id="btnGoogle" class="hdr-btn hidden">Conectar con Google</button>
+      <button id="btnInstalar" class="hdr-btn hidden">Instalar app</button>
+    </div>
+  </div>
+</header>
+<style>
+  .hdr{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .estado-red{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .pill{background:rgba(255,255,255,.18);border-radius:20px;padding:4px 10px;font-size:13px;font-weight:600}
+  .pill.off{background:#fde7c4;color:#8a4b00}
+  .pill.cola{background:#fff;color:var(--warn)}
+  .hdr-btn{background:#fff;color:var(--acc);border:0;font-weight:700;min-height:34px;padding:6px 12px}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1c2321;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:92vw;z-index:50;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+</style>
+<div id="toast" class="hidden" role="status"></div>
+<main>
+
+<style>
+  .load{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+  @media(max-width:600px){.load{grid-template-columns:1fr}}
+  #dirty{color:var(--warn);font-size:13px;font-weight:600}
+  .gs{background:var(--acc2);border-radius:10px;padding:12px}
+  .barra{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .acciones{display:flex;gap:6px;flex-wrap:wrap}
+  .ok{color:var(--acc);font-weight:600}
+  .POR{background:var(--amb2);color:var(--amb)}
+  .TIT{background:#e9e9e9;color:#111}
+  tr.filaTit td{background:#faf7fb}
+  .nom-MO{color:#0b5a3a}
+  .nom-MH{color:#0a7fb8}
+  .nom-TIT{color:#111}
+  .nom-VER{color:var(--warn)}
+  details.cal{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:10px}
+  details.cal>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-weight:400}
+  details.cal-sub{margin-top:10px}
+  details.cal-sub>summary{cursor:pointer;font-size:14px;color:var(--acc);font-weight:600}
+  .cal-g{display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .cal-f{display:flex;flex-direction:column;font-size:14px}
+  .cal-i{display:flex;flex-wrap:wrap;gap:4px;align-content:flex-start}
+  @media(max-width:600px){.cal-g{grid-template-columns:1fr;gap:4px}}
+  .form-agr{background:#fffbea;border:1px solid #efe3b8;border-radius:10px;padding:12px;margin:8px 0 12px}
+  .form-agr input,.form-agr select{width:100%}
+  .ubic{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fbfbf8;font-size:14px}
+  .ubic a{color:var(--acc);font-weight:600}
+  .ubic label{font-size:12px}
+  .tint th{text-transform:uppercase;font-weight:700;color:var(--acc);font-size:12px;letter-spacing:.02em}
+  .tint-h{text-transform:uppercase;font-weight:700;color:var(--acc)}
+  @media(max-width:600px){.tint td::before{text-transform:uppercase;font-weight:700;color:var(--acc)}}
+  tr.editando td{background:#fffbea;padding:12px}
+  .edit-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:8px}
+  .edit-grid input,.edit-grid select{width:100%}
+  .edit-head{font-size:14px}
+  tr.editando td::before{content:none!important}
+  @media(max-width:600px){tr.editando td{padding-inline-start:0!important}}
+  .cse{margin:4px 0 8px;font-size:14px}
+</style>
+<div class="card">
+  <div class="barra">
+    <p class="note" id="loadInfo" style="margin:0">Conectando con Google Sheets…</p>
+    <div class="acciones">
+      <button class="sec sm" id="gsActualizar">Actualizar</button>
+      <button class="sec sm" id="exportPadron" disabled>Descargar Excel</button>
+      <button class="sec sm" id="verOrigen" aria-expanded="false" aria-controls="origen">Origen de datos</button>
+    </div>
+  </div>
+  <div id="dirty"></div>
+  <div id="origen" class="hidden" style="margin-top:12px">
+      <div class="gs">
+        <b>Google Sheets</b>
+        <div class="row" style="margin-top:6px">
+          <label style="flex:1 1 260px">Enlace o ID de la hoja
+            <input id="gsId" autocomplete="off">
+          </label>
+          <label style="width:120px">Pestaña
+            <input id="gsHoja" value="Hoja1" autocomplete="off">
+          </label>
+          <button id="gsCargar">Cargar desde Google Sheets</button>
+        </div>
+        <p class="note" id="gsInfo">Lee la hoja con tu propia cuenta de Google. La hoja sigue privada.</p>
+      </div>
+      <label style="margin-top:10px">O cargar un archivo Excel (.xlsx)
+        <input type="file" id="file" accept=".xlsx,.xls,.csv">
+      </label>
+  </div>
+</div>
+
+<div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="familias">Familias</button>
+  <button role="tab" aria-selected="false" data-tab="agenda">Agenda de atenciones</button>
+  <button role="tab" aria-selected="false" data-tab="informe">Cambios e informes</button>
+  <button role="tab" aria-selected="false" data-tab="docs">Documentos</button>
+</div>
+
+<!-- ================= FAMILIAS ================= -->
+<style>
+  .buscar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  #q{font-size:18px;min-height:48px}
+  .res{display:grid;gap:6px;margin-top:10px}
+  .res button{background:#fff;color:var(--ink);border:1px solid var(--line);text-align:left;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .res button:hover{border-color:var(--acc)}
+  .ficha-top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px}
+  @media(max-width:760px){.ficha-top{grid-template-columns:1fr}}
+  .tit-nom{font-size:24px;font-weight:700;line-height:1.15;margin:2px 0 6px}
+  .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin-top:10px}
+  .kv div{font-size:14px}
+  .kv span{display:block;font-size:11px;color:var(--mute);text-transform:none}
+  .cels{background:var(--acc2);border-radius:10px;padding:12px}
+  .cel{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:8px}
+  .cel input{width:100%}
+  .resumen{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 0}
+</style>
+<section id="tab-familias">
+  <div class="card">
+    <h2>Buscar familia</h2>
+    <div class="buscar">
+      <input id="q" inputmode="search" placeholder="DNI de la titular (también acepta DNI del miembro o un nombre)" autocomplete="off" disabled>
+      <button id="limpiar" class="sec">Limpiar</button>
+    </div>
+    <div class="res" id="res"></div>
+    <p class="note" id="qInfo">Carga el padrón para empezar.</p>
+  </div>
+  <div id="ficha"></div>
+</section>
+
+<!-- ================= AGENDA ================= -->
+<style>
+  .stats{display:flex;gap:10px;flex-wrap:wrap}
+  .stat{flex:1;min-width:120px;background:var(--acc2);border-radius:8px;padding:10px 12px}
+  .stat b{font-size:22px;display:block}
+  .stat span{font-size:12px;color:var(--mute)}
+</style>
+<section id="tab-agenda" class="hidden">
+  <div class="alert"><b>Importante:</b> las fechas salen de la edad del niño según la NTS N.° 238-MINSA/DGIESP-2025 (CRED), el Esquema Nacional de Vacunación 2026 y el calendario de tamizaje de hemoglobina. Son fechas <i>estimadas</i>, no la cita real: confírmalas con el carnet o con el establecimiento.</div>
+  <div class="card">
+    <div class="row">
+      <label>Periodo
+        <select id="rango">
+          <option value="hoy">Hoy</option><option value="manana">Mañana</option>
+          <option value="hoyman" selected>Hoy y mañana</option><option value="semana">Esta semana (lun–dom)</option>
+          <option value="7">Próximos 7 días</option><option value="30">Próximos 30 días</option>
+          <option value="custom">Fechas a elegir…</option>
+        </select>
+      </label>
+      <label id="lDesde" class="hidden">Desde <input type="date" id="desde"></label>
+      <label id="lHasta" class="hidden">Hasta <input type="date" id="hasta"></label>
+      <label>Distrito <select id="fDist"><option value="">Todos</option></select></label>
+      <label>Centro poblado / comunidad <select id="fCom"><option value="">Todos</option></select></label>
+      <label>Tipo <select id="fTipo"><option value="">Todos</option></select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="vencidos" style="min-height:auto"> Incluir atrasados (30 días)</label>
+    </div>
+  </div>
+  <div class="card"><div class="stats" id="stats"></div></div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Hogares con atención en el periodo</h2>
+      <button class="sec sm" id="exportAgenda">Descargar agenda en Excel</button>
+    </div>
+    <div class="scroll"><table id="tabla" class="stack"><thead><tr>
+      <th>Fecha</th><th>Titular / hogar</th><th>Celular</th><th>Miembro</th><th>Edad</th><th>Atención</th><th>Establecimiento</th><th>Acción</th>
+    </tr></thead><tbody><tr><td colspan="8" class="empty">Carga el padrón para ver la agenda.</td></tr></tbody></table></div>
+  </div>
+  <div class="card hidden" id="gestCard">
+    <h2>Gestantes sin fecha registrada</h2>
+    <p class="note">Marcadas como gestantes, pero sin columnas FUR o PROXIMA_CITA no se puede calcular su próximo control.</p>
+    <div class="scroll"><table id="gestTabla"><tbody></tbody></table></div>
+  </div>
+  <div class="card">
+    <details>
+      <summary>Tabla de reglas por edad (editable)</summary>
+      <p class="note">Una regla por línea: <code>Tipo | Atención | Edad</code>. Edad en días (<code>7d</code>), meses (<code>2m</code>) o años (<code>5a</code>). Las líneas con # se ignoran. Los valores son <b>referenciales</b>. Se guardan en este navegador.</p>
+      <textarea id="reglas"></textarea>
+      <div class="row" style="margin-top:8px"><button id="guardar">Aplicar reglas</button><button class="sec" id="reset">Volver a los ejemplos</button></div>
+      <p class="note" id="reglasInfo"></p>
+    </details>
+  </div>
+  <div class="card">
+    <details>
+      <summary>Texto del mensaje de WhatsApp</summary>
+      <p class="note">Variables: {titular}, {miembro}, {atencion}, {cuando}, {eess}.</p>
+      <textarea id="plantilla" style="min-height:90px"></textarea>
+    </details>
+  </div>
+</section>
+
+<!-- ================= DOCUMENTOS ================= -->
+<style>
+  .doc-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .migas{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:14px;margin:4px 0 10px}
+  .migas button{background:none;border:0;color:var(--acc);padding:2px 4px;min-height:auto;font-weight:600;cursor:pointer}
+  .doc{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+  .doc .ico{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:800;color:#fff}
+  .doc .nom{font-weight:600;overflow-wrap:anywhere}
+  .doc a,.doc button.abrir{white-space:nowrap}
+  .nuevo{background:#fde7c4;color:#8a4b00}
+  .doc-acc{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  @media(max-width:600px){.doc{grid-template-columns:40px minmax(0,1fr)}.doc-acc{grid-column:1/-1;justify-content:flex-start}}
+</style>
+<section id="tab-docs" class="hidden">
+  <div class="card">
+    <div class="doc-top">
+      <h2 style="margin:0">Documentos de trabajo</h2>
+      <div class="acciones"><button class="sec sm" id="docActualizar">Actualizar</button></div>
+    </div>
+    <div class="migas" id="docMigas"></div>
+    <input id="docBuscar" placeholder="Buscar por nombre…" autocomplete="off" style="width:100%">
+    <div id="docLista" style="margin-top:6px"><p class="note">Abre esta pestaña para ver los documentos.</p></div>
+    <p class="note" id="docInfo">Se muestra lo que hay en tu carpeta de Google Drive. Lo que subas a la carpeta aparece aquí solo.</p>
+  </div>
+</section>
+
+<!-- ================= INFORME ================= -->
+<style>
+  .inf-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:end}
+  @media(max-width:700px){.inf-top{grid-template-columns:1fr}}
+  .marca{background:var(--acc2);border-radius:10px;padding:12px}
+  .grupo-h{margin:16px 0 6px;font-size:15px;color:var(--acc);text-transform:uppercase}
+  .barras div{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) 40px;gap:8px;align-items:center;font-size:14px;margin:4px 0}
+  .barras i{display:block;height:12px;border-radius:6px;background:var(--acc)}
+  .barras b{text-align:right}
+  #tab-informe a{color:var(--acc);font-weight:600}
+</style>
+<section id="tab-informe" class="hidden">
+  <div class="card">
+    <div class="inf-top">
+      <div>
+        <h2>Resumen de cambios</h2>
+        <div class="row">
+          <label>Periodo
+            <select id="infPeriodo"><option value="">Carga la información…</option></select>
+          </label>
+          <button class="sec" id="infCargar">Ver resumen</button>
+          <button class="sec" id="infDescargar" disabled>Descargar informe en Excel</button>
+        </div>
+        <p class="note" id="infInfo">Lee las pestañas CAMBIOS y VISITAS de tu hoja. Solo incluye lo que se hizo desde esta aplicación.</p>
+      </div>
+      <div class="marca">
+        <b>¿Cargaste un padrón nuevo?</b>
+        <p class="note" style="margin:2px 0 8px">Marca el punto de partida: el resumen contará los cambios desde aquí.</p>
+        <button id="infMarcar">Excel cargado</button>
+        <p class="note" id="infMarcaEstado" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+  <div id="infCuerpo"></div>
+</section>
+
+</main>
+<script>
+{
+const REGLAS_EJEMPLO = `# CRED: NTS N.° 238-MINSA/DGIESP-2025 (vigente desde enero 2026)
+# Vacunas: Esquema Nacional de Vacunación en menores de 5 años, actualización 2026
+# Formato: Tipo | Atención | Edad | Hasta (opcional, para controles con rango)
+CRED | CRED recién nacido 1 (48 h del alta, antes de 7 días) | 2d | 6d
+CRED | CRED recién nacido 2 (entre 7 y 14 días) | 7d | 14d
+CRED | CRED recién nacido 3 (entre 14 y 21 días) | 14d | 21d
+CRED | CRED 1 mes | 1m
+CRED | CRED 2 meses | 2m
+CRED | CRED 3 meses | 3m
+CRED | CRED 4 meses | 4m
+CRED | CRED 6 meses | 6m
+CRED | CRED 7 meses | 7m
+CRED | CRED 9 meses | 9m
+CRED | CRED 12 meses | 12m
+CRED | CRED 15 meses | 15m
+CRED | CRED 18 meses | 18m
+CRED | CRED 21 meses | 21m
+CRED | CRED 2 años | 24m
+CRED | CRED 2 años 6 meses | 30m
+CRED | CRED 3 años | 36m
+CRED | CRED 3 años 6 meses | 42m
+CRED | CRED 4 años | 48m
+CRED | CRED 4 años 6 meses | 54m
+CRED | CRED anual 5 años | 5a
+CRED | CRED anual 6 años | 6a
+CRED | CRED anual 7 años | 7a
+CRED | CRED anual 8 años | 8a
+CRED | CRED anual 9 años | 9a
+CRED | CRED anual 10 años | 10a
+CRED | CRED anual 11 años | 11a
+Vacuna | BCG | 0d
+Vacuna | HVB | 0d
+Vacuna | 1.ª Hexavalente | 2m
+Vacuna | 1.ª Neumococo | 2m
+Vacuna | 1.ª Rotavirus | 2m
+Vacuna | 2.ª Hexavalente | 4m
+Vacuna | 2.ª Neumococo | 4m
+Vacuna | 2.ª Rotavirus | 4m
+Vacuna | 3.ª Hexavalente | 6m
+Vacuna | 1.ª Influenza pediátrica | 6m
+Vacuna | 2.ª Influenza pediátrica | 7m
+Vacuna | 3.ª Neumococo | 12m
+Vacuna | Influenza pediátrica | 12m
+Vacuna | 1.ª SPR | 12m
+Vacuna | Varicela | 12m
+Vacuna | Antiamarílica | 15m
+Vacuna | Hepatitis A | 15m
+Vacuna | 2.ª SPR | 18m
+Vacuna | 1.er refuerzo IPV | 18m
+Vacuna | 1.er refuerzo DTP | 18m
+Vacuna | Influenza pediátrica (anual) | 24m
+Vacuna | Influenza (anual) | 36m
+Vacuna | APO | 48m
+Vacuna | 2.º refuerzo DTP | 48m
+Vacuna | Influenza (anual) | 48m
+Hemoglobina | Tamizaje de hemoglobina | 4m
+Hemoglobina | Tamizaje de hemoglobina | 6m
+Hemoglobina | Tamizaje de hemoglobina | 12m
+Hemoglobina | Tamizaje de hemoglobina | 15m
+Hemoglobina | Tamizaje de hemoglobina | 21m
+Hemoglobina | Tamizaje de hemoglobina | 24m
+Hemoglobina | Tamizaje de hemoglobina | 28m
+Hemoglobina | Tamizaje de hemoglobina | 36m
+Hemoglobina | Tamizaje de hemoglobina | 42m
+Hemoglobina | Tamizaje de hemoglobina | 48m
+Hemoglobina | Tamizaje de hemoglobina | 54m`;
+const PLANTILLA_EJEMPLO = "Buenos días, señora {titular}. Le recordamos que {miembro} tiene {atencion} {cuando} en {eess}. Por favor lleve su DNI y su carnet. – Programa Juntos";
+
+const $=id=>document.getElementById(id);
+let regs=[], hogares=new Map(), miembros=[], reglas=[], eventosVista=[], dirty=false, dl=null;
+const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const load=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nombrePropio=s=>String(s||'').toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
+const norm=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+
+
+// ---------- fechas ----------
+const hoy=()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())};
+const addDays=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+function addMonths(d,n){const r=new Date(d.getFullYear(),d.getMonth()+n,d.getDate());if(r.getDate()!==d.getDate())r.setDate(0);return r}
+const fmt=d=>d?String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear():'';
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const diffDays=(a,b)=>Math.round((a-b)/86400000);
+function parseFecha(v,futura){
+  if(v==null||v==='')return null;
+  if(v instanceof Date&&!isNaN(v))return new Date(v.getFullYear(),v.getMonth(),v.getDate());
+  if(typeof v==='number'){const p=XLSX.SSF.parse_date_code(v);return p&&p.y>1900?new Date(p.y,p.m-1,p.d):null}
+  const s=String(v).trim();let m;
+  if(m=s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/))return new Date(+m[1],+m[2]-1,+m[3]);
+  if(m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/))return new Date(+m[3],+m[2]-1,+m[1]);
+  if(m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2})$/)){let y=2000+(+m[3]);if(y>new Date().getFullYear()+(futura?15:0))y-=100;return new Date(y,+m[2]-1,+m[1])}
+  if(m=s.match(/^(\d{4})(\d{2})(\d{2})$/))return new Date(+m[1],+m[2]-1,+m[3]);
+  if(m=s.match(/^(\d{2})(\d{2})(\d{4})$/))return new Date(+m[3],+m[2]-1,+m[1]);
+  return null;
+}
+function edad(fn,ref){
+  if(!fn)return null; ref=ref||hoy();
+  let a=ref.getFullYear()-fn.getFullYear(),m=ref.getMonth()-fn.getMonth(),d=ref.getDate()-fn.getDate();
+  if(d<0){m--;d+=new Date(ref.getFullYear(),ref.getMonth(),0).getDate()}
+  if(m<0){a--;m+=12}
+  return {a,m,d};
+}
+const edadTxt=(fn,ref)=>{const e=edad(fn,ref);return e?`${e.a} a ${e.m} m ${e.d} d`:''};
+
+// ---------- columnas ----------
+const ALIAS={
+  n:['N°','N','NRO'],dist:['DIST','DISTRITO'],cp:['CENTRO_POBLADO','CENTRO POBLADO'],hog:['COD HOG','CODIGO DE HOGAR','COD_HOG'],
+  dniTit:['DNI_TIT','DNI DEL TITULAR'],tit:['Apellidos y Nombres TIT','APELLIDOS Y NOMBRES DEL TITULAR'],
+  dni:['DNI_MO','DNI DEL MO'],mo:['Apellidos y Nombres MO MH','APELLIDOS Y NOMBRES DEL MO O MH'],
+  fn:['FN_MO','FECHA DE NACIMIENTO DEL MO O MH'],eess:['EESS_MO','ESTABLECIMIENTO DE SALUD'],
+  ie:['IIEE_MO','INSTITUCION EDUCATIVA DEL MO'],nivel:['MODALIDAD_ESTUDIO_MO','NIVEL'],grado:['GRADO_MO','GRADO'],sec:['SECCION_MO','SECCION'],
+  gest:['INDI_GESTANTE_MO'],hc:['HIST_CLINICA_MO','HISTORIA CLINICA'],sis:['CODIGO_SIS','SIS'],
+  fnTit:['FN_TITULAR','FECHA DE NACIMIENTO DEL LA TITULAR','FECHA DE NACIMIENTO DE LA TITULAR'],cse:['HOGAR_CSE_VIGENCIA_FIN','CSE','CSE FIN','FIN CSE','FECHA FIN CSE'],cseIni:['HOGAR_CSE_VIGENCIA_INICIO','CSE INICIO','INICIO CSE','FECHA INICIO CSE'],
+  lat:['NU_LATITUD_PGH'],lon:['NU_LONGITUD_PGH'],com:['COMUNIDAD'],cel:['CELULAR'],wa:['WHATSAPP'],celT:['CELULAR_TITULAR'],
+  cel2:['CELULAR 2','CELULAR_2'],cel3:['CELULAR 3','CELULAR_3'],cita:['PROXIMA_CITA','PROXIMA CITA'],tcita:['TIPO_CITA','TIPO CITA'],fur:['FUR']
+};
+const txt=v=>v==null?'':String(v).trim();
+const dniTxt=v=>{const s=txt(v);return /^\d{5,8}$/.test(s)?s.padStart(8,'0'):s};
+const tel=v=>{const s=String(v??'').replace(/\D/g,'').replace(/^51(?=9\d{8}$)/,'');return /^9\d{8}$/.test(s)?s:''};
+
+function clasificar(m){
+  const e=edad(m.fn);
+  if(!e)return {c:'VER',t:'Sin fecha de nacimiento'};
+  if(e.a>=19)return {c:'MH',t:'Miembro de hogar'};
+  if(m.ie||m.nivel)return {c:'MO',t:'Miembro objetivo'};
+  if(e.a<3)return {c:'MO',t:'Miembro objetivo (primera infancia)'};
+  if(e.a>=16)return {c:'VER',t:'Verificar: ¿culminó la secundaria?'};
+  return {c:'MO',t:'Miembro objetivo (sin IE registrada)'};
+}
+
+// ---------- carga ----------
+$('file').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;
+  const rd=new FileReader();
+  rd.onload=ev=>{try{const wb=XLSX.read(ev.target.result,{type:'array',cellDates:true});fuente='archivo';origen(false);
+    procesar(wb.SheetNames.map(sn=>({name:sn,rows:XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null})})))}catch(err){$('loadInfo').innerHTML='<span class="late">No se pudo leer el archivo: '+esc(err.message)+'</span>'}};
+  rd.readAsArrayBuffer(f);
+});
+
+function procesar(hojasData){
+  regs=[];hogares=new Map();const vistos=new Set();let hojas=0,dup=0;colsGS=null;
+  for(const {name,rows} of hojasData){
+    const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));
+    if(hi<0)continue;hojas++;
+    const h=rows[hi].map(norm),C={};
+    for(const k in ALIAS)C[k]=h.findIndex(x=>ALIAS[k].some(a=>norm(a)===x));
+    if(fuente==='gsheet'&&!colsGS)colsGS={hoja:name,C,n:rows[hi].length};
+    const g=(r,k)=>C[k]>=0?r[C[k]]:null;
+    for(let ri=hi+1;ri<rows.length;ri++){const r=rows[ri];
+      if(!r||txt(g(r,'hog'))==='')continue;
+      const o={hog:txt(g(r,'hog')),dist:txt(g(r,'dist')),cp:txt(g(r,'cp')),com:txt(g(r,'com')),dniTit:dniTxt(g(r,'dniTit')),tit:txt(g(r,'tit')),
+        dni:dniTxt(g(r,'dni')),nombre:txt(g(r,'mo')),fn:parseFecha(g(r,'fn')),eess:txt(g(r,'eess')),ie:txt(g(r,'ie')),nivel:txt(g(r,'nivel')),
+        grado:txt(g(r,'grado')),sec:txt(g(r,'sec')),gest:txt(g(r,'gest'))==='1',hc:txt(g(r,'hc')),sis:txt(g(r,'sis')),fnTit:parseFecha(g(r,'fnTit')),
+        cse:parseFecha(g(r,'cse'),true),cseIni:parseFecha(g(r,'cseIni'),true),lat:g(r,'lat'),lon:g(r,'lon'),tels:[g(r,'cel'),g(r,'wa'),g(r,'celT'),g(r,'cel2'),g(r,'cel3')].map(tel).filter(Boolean),
+        waOrig:txt(g(r,'wa')),nro:g(r,'n'),celFila:tel(g(r,'cel')),fila:ri+1,cita:parseFecha(g(r,'cita')),tcita:txt(g(r,'tcita')),fur:parseFecha(g(r,'fur'))};
+      const key=[o.hog,o.dni,o.nombre,o.fn?iso(o.fn):''].join('|');
+      if(vistos.has(key)){dup++;continue}vistos.add(key);
+      regs.push(o);
+      let H=hogares.get(o.hog);
+      if(!H){H={hog:o.hog,dist:o.dist,cp:o.cp,com:o.com,dniTit:o.dniTit,tit:o.tit,fnTit:null,cse:null,cseIni:null,tels:[],miembros:[],filaTit:null};hogares.set(o.hog,H)}
+      for(const k of ['dist','cp','com','dniTit','tit'])if(!H[k]&&o[k])H[k]=o[k];
+      if(o.fnTit&&!H.fnTit)H.fnTit=o.fnTit; if(o.cse&&!H.cse)H.cse=o.cse; if(o.cseIni&&!H.cseIni)H.cseIni=o.cseIni;
+      for(const t of o.tels)if(!H.tels.includes(t))H.tels.push(t);
+      const esFilaTit=!o.dni&&(!o.nombre||norm(o.nombre)===norm(o.tit)||(!o.fn&&!o.ie&&!o.eess));
+      if(esFilaTit){H.filaTit=o;o.esTit=true}else{H.miembros.push(o);o.H=H}
+    }
+  }
+  for(const H of hogares.values()){H.telsTodos=H.tels.slice();H.tels=H.tels.slice(0,3);H.miembros.sort((a,b)=>(a.fn||0)-(b.fn||0))}
+  miembros=regs.filter(r=>!r.esTit);
+  dirty=false;$('dirty').textContent='';
+  $('q').disabled=false;$('exportPadron').disabled=!regs.length;
+  $('loadInfo').innerHTML=(fuente==='gsheet'?origenTxt:'')+`Cargado: ${hojas} hoja(s), <b>${hogares.size}</b> hogares, <b>${miembros.length}</b> miembros.`+(dup?` ${dup} filas repetidas se contaron una sola vez.`:'')+
+    (hojas===0?' <span class="late">No encontré la fila de encabezados (debe tener la columna CODIGO DE HOGAR).</span>':'')+
+    (hojas&&!hogares.size?' La hoja todavía no tiene datos: llénala y presiona «Cargar desde Google Sheets» otra vez.':'');
+  $('qInfo').textContent=`${hogares.size} hogares listos para buscar.`;
+  const dists=[...new Set(regs.map(r=>r.dist).filter(Boolean))].sort();
+  $('fDist').innerHTML='<option value="">Todos</option>'+dists.map(d=>`<option>${esc(d)}</option>`).join('');
+  llenarCom();buscar();render();
+}
+
+// ---------- familias ----------
+function buscar(){
+  const q=$('q').value.trim(),qd=q.replace(/\D/g,''),qn=norm(q);
+  const res=$('res');res.innerHTML='';
+  if(!q){listaCSE();return}
+  let hs=[];
+  if(qd.length>=4&&qd.length===q.replace(/\s/g,'').length){
+    const exact=[...hogares.values()].filter(H=>H.dniTit===qd.padStart(8,'0'));
+    if(exact.length===1){ficha(exact[0]);return}
+    hs=[...hogares.values()].filter(H=>H.dniTit.includes(qd)||H.miembros.some(m=>m.dni.includes(qd))||H.hog===qd);
+  }else if(qn.length>=3){
+    hs=[...hogares.values()].filter(H=>norm(H.tit).includes(qn)||H.miembros.some(m=>norm(m.nombre).includes(qn)));
+  }
+  $('ficha').innerHTML='';
+  if(!hs.length){res.innerHTML=`<p class="note">${qd.length>=4||qn.length>=3?'No se encontró ningún hogar.':'Sigue escribiendo…'}</p>`;return}
+  if(hs.length===1){ficha(hs[0]);return}
+  res.innerHTML=hs.slice(0,25).map(H=>`<button data-h="${esc(H.hog)}"><span><b>${esc(H.tit)}</b> · DNI ${esc(H.dniTit)}</span><span class="est">${esc(H.cp||H.com)} · ${H.miembros.length} miembros</span></button>`).join('')+(hs.length>25?`<p class="note">${hs.length-25} resultados más: escribe más dígitos.</p>`:'');
+}
+const DIAS_AVISO=90;
+function cseEstado(H){
+  if(!H.cse)return null;const d=diffDays(H.cse,hoy());
+  return d<0?{c:'VER',t:`Vencida hace ${-d} día${d===-1?'':'s'}`,d}:d<=DIAS_AVISO?{c:'POR',t:`Vence en ${d} día${d===1?'':'s'}`,d}:{c:'MO',t:'Vigente',d};
+}
+function cseHtml(H){
+  const e=cseEstado(H);
+  if(!e)return '<div class="cse"><b>CSE</b> <span class="est">sin fecha de vigencia registrada</span></div>';
+  return `<div class="cse"><b>Clasificación socioeconómica (CSE)</b> <span class="tag ${e.c}">${e.t}</span><br><span class="est">${H.cseIni?'Vigente del '+fmt(H.cseIni)+' al ':'Vigente hasta el '}${fmt(H.cse)}</span></div>`;
+}
+function listaCSE(){
+  const hs=[...hogares.values()].map(H=>({H,e:cseEstado(H)})).filter(x=>x.e&&x.e.d<=DIAS_AVISO).sort((a,b)=>a.e.d-b.e.d);
+  const sin=[...hogares.values()].filter(H=>!H.cse).length;
+  if(!hogares.size){$('ficha').innerHTML='';return}
+  $('ficha').innerHTML=`<div class="card"><h2>CSE vencida o por vencer (próximos ${DIAS_AVISO} días)</h2>
+    ${hs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Estado</th><th>Vence</th><th>Titular</th><th>DNI</th><th>Centro poblado</th><th>Celular</th></tr></thead><tbody>
+    ${hs.map(({H,e})=>`<tr><td><span class="tag ${e.c}">${e.t}</span></td><td>${fmt(H.cse)}</td><td><button class="sm sec" data-h="${esc(H.hog)}">${esc(nombrePropio(H.tit))}</button></td><td>${esc(H.dniTit)}</td><td>${esc(H.cp||H.com)}</td><td>${H.tels[0]||''}</td></tr>`).join('')}
+    </tbody></table></div>`:'<p class="note">Ningún hogar tiene la CSE vencida ni por vencer en este plazo.</p>'}
+    ${sin?`<p class="note">${sin} hogar${sin>1?'es':''} sin fecha de CSE registrada.</p>`:''}</div>`;
+}
+function ficha(H){
+  if(editando&&editando.hog!==H.hog)editando=null;
+  if(editTit&&editTit!==H.hog)editTit=null;
+  if(visita&&visita!==H.hog)visita=null;
+  if(agregando&&agregando!==H.hog)agregando=null;
+  $('res').innerHTML='';$('ficha').dataset.hog=H.hog;
+  const eT=edad(H.fnTit),cl=H.miembros.map(clasificar);
+  const nMO=cl.filter(c=>c.c==='MO').length,nMH=cl.filter(c=>c.c==='MH').length,nV=cl.filter(c=>c.c==='VER').length;
+  const ft=H.filaTit||{};
+  const kv=(k,v)=>v?`<div><span>${k}</span>${esc(v)}</div>`:'';
+  const perdidos=(H.telsTodos||[]).filter(t=>!H.tels.includes(t));
+  const filasH=[H.filaTit,...H.miembros].filter(Boolean);
+  const distintos=new Set(filasH.map(o=>o.celFila||''));
+  const dniCount={};H.miembros.forEach(m=>{if(m.dni)dniCount[m.dni]=(dniCount[m.dni]||0)+1});
+  const cels=[0,1,2].map(i=>{const t=H.tels[i]||'';return `<div class="cel"><input data-tel="${i}" inputmode="tel" maxlength="9" placeholder="Celular ${i+1}" value="${esc(t)}" aria-label="Celular ${i+1}">${t?`<a class="wa" href="https://wa.me/51${t}" target="_blank" rel="noopener">WhatsApp</a>`:'<span></span>'}</div>`}).join('');
+  $('ficha').innerHTML=`
+  <div class="card">
+    <div class="ficha-top">
+      <div>
+        <span class="est">Titular del hogar</span>
+        <div class="tit-nom">${esc(nombrePropio(H.tit))}</div>
+        ${cseHtml(H)}
+        <div class="resumen"><span class="tag MO">${nMO} miembro(s) objetivo</span><span class="tag MH">${nMH} miembro(s) de hogar</span>${nV?`<span class="tag VER">${nV} por verificar</span>`:''}</div>
+        ${editTit===H.hog?formTit(H):`<div class="kv">
+          ${kv('DNI titular',H.dniTit)}${kv('Código de hogar',H.hog)}${kv('Fecha de nacimiento',fmt(H.fnTit))}
+          ${eT?`<div><span>Edad (hoy)</span>${eT.a} años ${eT.m} meses ${eT.d} días</div>`:''}
+          ${kv('Distrito',H.dist)}${kv('Centro poblado',H.cp)}${kv('Comunidad',H.com)}
+          ${kv('EESS',ft.eess)}${kv('HCL',ft.hc)}${kv('SIS',ft.sis)}
+        </div>
+        <div class="row" style="margin-top:12px"><button class="sm" id="titEditar">Editar datos de la titular</button></div>
+        <p class="note" id="titAviso" aria-live="polite">${H.avisoTit||''}</p>`}
+        ${ubicHtml(H)}
+      </div>
+      <div class="cels">
+        <b>Celulares del hogar</b>
+        <p class="note" style="margin-top:2px">${fuente==='gsheet'?'Hasta 3 números por hogar. Se guardan en tu Google Sheets al presionar «Guardar números».':'Hasta 3 números. Los cambios quedan en esta sesión: descarga el Excel actualizado para guardarlos.'}</p>
+        ${cels}
+        ${perdidos.length?`<div class="alert" style="margin:10px 0 0">En la hoja, las filas de este hogar tienen <b>${H.telsTodos.length} números distintos</b>. Al guardar, todas las filas quedarán con los mismos números de arriba y se reemplazarán: <b>${perdidos.map(esc).join(', ')}</b>.</div>`:''}
+        <div class="row" style="margin-top:10px"><button id="telGuardar" class="sm">${fuente==='gsheet'?'Guardar números':'Guardar números'}</button></div>
+        <p class="note" id="telEstado" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <p class="note hidden" id="avisoFicha" aria-live="polite" style="margin:0 0 8px"></p>
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px">
+      <h2 class="tint-h" style="margin:0">Integrantes del hogar (${H.miembros.length+1}) · edades al ${fmt(hoy())}</h2>
+      ${agregando===H.hog?'':'<button class="sm" id="agrAbrir">+ Agregar integrante</button>'}
+    </div>
+    ${agregando===H.hog?formAgregar(H):''}
+    ${tablaIntegrantes(H,cl,dniCount)}
+  </div>
+  ${calendarioHtml(H)}`;
+  $('ficha').querySelectorAll('[data-tel]').forEach(inp=>inp.addEventListener('input',()=>{inp.setCustomValidity('');$('telEstado').textContent='Cambios sin guardar.'}));
+  let confirmar=false;
+  $('telGuardar').addEventListener('click',()=>{
+    const ins=[0,1,2].map(i=>$('ficha').querySelector(`[data-tel="${i}"]`));
+    for(const inp of ins){const v=inp.value.replace(/\D/g,'');if(v&&!tel(v)){inp.setCustomValidity('Debe tener 9 dígitos y empezar con 9');inp.reportValidity();return}}
+    const nuevos=[...new Set(ins.map(i=>tel(i.value)).filter(Boolean))];
+    const seBorran=(H.telsTodos||[]).filter(t=>!nuevos.includes(t));
+    if(fuente==='gsheet'&&(seBorran.length||distintos.size>1)&&!confirmar){
+      confirmar=true;$('telGuardar').textContent='Sí, unificar y guardar';
+      $('telEstado').innerHTML='<span class="late">Todas las filas del hogar quedarán con estos números.'+(seBorran.length?' Se borrarán de la hoja: '+seBorran.map(esc).join(', ')+'.':'')+' Presiona otra vez para confirmar.</span>';
+      return;
+    }
+    H.tels=nuevos;H.telsTodos=nuevos.slice();
+    if(fuente==='gsheet'){filasH.forEach(o=>o.celFila=nuevos[0]||'');ficha(H);render();guardarTelsGS(H)}
+    else{dirty=true;$('dirty').textContent='Hay cambios de celular sin descargar';ficha(H);render()}
+  });
+  if(fuente==='gsheet'&&H.estadoGS)$('telEstado').innerHTML=H.estadoGS;
+}
+
+
+// ---------- edición de integrantes ----------
+let editando=null; // {hog, idx} idx=-1 titular
+const CAMPOS=[ // k: propiedad, col: alias de columna, l: etiqueta
+  {k:'nombre',col:'mo',l:'Apellidos y nombres',soloMiembro:true},
+  {k:'dni',col:'dni',l:'DNI',soloMiembro:true,dni:true},
+  {k:'fn',col:'fn',l:'Fecha de nacimiento',fecha:true},
+  {k:'eess',col:'eess',l:'EESS'},
+  {k:'hc',col:'hc',l:'HCL'},
+  {k:'sis',col:'sis',l:'SIS'},
+  {k:'ie',col:'ie',l:'IIEE'},
+  {k:'nivel',col:'nivel',l:'Nivel',sel:'nivel'},
+  {k:'grado',col:'grado',l:'Grado',sel:'grado'},
+  {k:'sec',col:'sec',l:'Sección',sel:'sec'}];
+
+// ---------- nivel / grado / sección ----------
+const NIVELES=['PRONOEI','JARDÍN','PRIMARIA','SECUNDARIA'];
+const ORD=['PRIMER','SEGUNDO','TERCER','CUARTO','QUINTO','SEXTO'];
+const GRADOS={PRONOEI:['3 AÑOS','4 AÑOS','5 AÑOS'],'JARDÍN':['3 AÑOS','4 AÑOS','5 AÑOS'],PRIMARIA:ORD.map(o=>o+' GRADO'),SECUNDARIA:ORD.slice(0,5).map(o=>o+' GRADO')};
+const SECCIONES=['A','B','C','D','E','F','ÚNICA'];
+function nivelNorm(v){const n=norm(v);if(!n)return '';
+  if(n.includes('PRONOEI'))return 'PRONOEI';if(n.includes('SECUNDARIA'))return 'SECUNDARIA';if(n.includes('PRIMARIA'))return 'PRIMARIA';
+  if(n.includes('JARDIN')||n.includes('INICIAL'))return 'JARDÍN';return null}
+function gradoNorm(v,nivel){const n=norm(v);if(!n)return '';
+  let m=n.match(/([345])ANOS/);if(m)return m[1]+' AÑOS';
+  const pal=[['PRIMER'],['SEGUND'],['TERCER'],['CUART'],['QUINT'],['SEXT']];
+  let i=pal.findIndex(p=>n.includes(p[0]));
+  if(i<0){m=n.match(/^([1-6])/);if(m)i=+m[1]-1}
+  if(i<0)return null;
+  if(nivel==='SECUNDARIA'&&i>4)return null;
+  return ORD[i]+' GRADO'}
+function secNorm(v){const n=norm(v);if(!n)return '';if(n==='UNICA'||n==='SECCIONUNICA')return 'ÚNICA';
+  const m=n.match(/^(?:SECCION)?([A-Z])$/);if(m)return SECCIONES.includes(m[1])?m[1]:null;return null}
+const mostrar=(v,f)=>{const x=f(v);return x==null?txt(v):x};
+function opciones(lista,actual,elegido){
+  let h='<option value="">—</option>'+lista.map(x=>`<option ${x===elegido?'selected':''}>${esc(x)}</option>`).join('');
+  if(actual&&elegido==null)h+=`<option value="__orig" selected>${esc(actual)} (actual)</option>`;
+  return h}
+
+const edadHtml=fn=>{const e=edad(fn);return e?`<b>${e.a}</b> a <b>${e.m}</b> m <b>${e.d}</b> d`:''};
+function filaVer(o,tipoHtml,esTit,idx,H,dniCount){
+  const fn=esTit?H.fnTit:o.fn, nom=esTit?H.tit:o.nombre, dni=esTit?H.dniTit:o.dni;
+  const puede=esTit?!!H.filaTit:true;
+  return `<tr class="${esTit?'filaTit':''}">
+    <td>${tipoHtml}</td><td><b class="nom-${esTit?'TIT':clasificar(o).c}">${esc(nombrePropio(nom))}</b></td>
+    <td>${esc(dni)}${!esTit&&dniCount[dni]>1?'<br><span class="tag VER">DNI repetido</span>':''}</td><td>${fmt(fn)}</td>
+    <td style="white-space:nowrap">${edadHtml(fn)}</td>
+    <td>${esc(o.eess)}</td><td>${esc(o.hc)}</td><td>${esc(o.sis)}</td><td>${esc(o.ie)}</td>
+    <td>${esc(mostrar(o.nivel,nivelNorm))}</td><td>${esc(mostrar(o.grado,v=>gradoNorm(v,nivelNorm(o.nivel))))}</td><td>${esc(mostrar(o.sec,secNorm))}</td>
+    <td>${puede?`<button class="sm sec" data-edit="${idx}">Editar</button>`:'<span class="est">Sin fila propia</span>'}</td></tr>`;
+}
+function filaEditar(o,tipoHtml,esTit,idx,H){
+  const val=c=>c.k==='fn'?(esTit?H.fnTit:o.fn):o[c.k];
+  const campos=CAMPOS.filter(c=>!(esTit&&c.soloMiembro)).map(c=>{
+    const v=val(c);
+    const nv=nivelNorm(o.nivel);
+    const inp=c.fecha?`<input type="date" data-campo="${c.k}" value="${v?iso(v):''}">`
+      :c.sel==='nivel'?`<select data-campo="nivel">${opciones(NIVELES,o.nivel,nivelNorm(o.nivel))}</select>`
+      :c.sel==='grado'?`<select data-campo="grado">${opciones(GRADOS[nv]||[],o.grado,nv?gradoNorm(o.grado,nv):null)}</select>`
+      :c.sel==='sec'?`<select data-campo="sec">${opciones(SECCIONES,o.sec,secNorm(o.sec))}</select>`
+      :`<input data-campo="${c.k}" value="${esc(v||'')}" ${c.dni?'inputmode="numeric" maxlength="8"':''}>`;
+    return `<label>${c.l}${inp}</label>`}).join('');
+  return `<tr class="editando"><td colspan="13">
+    <div class="edit-head">${tipoHtml} <b>${esc(nombrePropio(esTit?H.tit:o.nombre))}</b>${esTit?' <span class="est">(el nombre y DNI de la titular se cambian en la hoja, porque se repiten en todas las filas)</span>':''}</div>
+    <div class="edit-grid">${campos}</div>
+    <div class="row" style="margin-top:10px"><button class="sm" data-save="${idx}">Guardar cambios</button><button class="sm sec" data-cancel="1">Cancelar</button></div>
+    <p class="note" id="editEstado" aria-live="polite"></p></td></tr>`;
+}
+function tablaIntegrantes(H,cl,dniCount){
+  const ft=H.filaTit||{};
+  const ed=editando&&editando.hog===H.hog?editando.idx:null;
+  const tTit='<span class="tag TIT">Titular</span>';
+  const filas=[ed===-1?filaEditar(ft,tTit,true,-1,H):filaVer(ft,tTit,true,-1,H,dniCount)];
+  H.miembros.forEach((m,i)=>{
+    const t=`<span class="tag ${cl[i].c}" title="${esc(cl[i].t)}">${cl[i].c==='VER'?'Verificar':cl[i].c}</span>${cl[i].c==='VER'?`<br><span class="est">${esc(cl[i].t)}</span>`:''}${m.gest?'<br><span class="tag t-Prenatal">Gestante</span>':''}`;
+    filas.push(ed===i?filaEditar(m,t,false,i,H):filaVer(m,t,false,i,H,dniCount));
+  });
+  return `<div class="scroll"><table class="stack tint"><thead><tr><th>Tipo</th><th>Apellidos y nombres</th><th>DNI</th><th>Nacimiento</th><th>Edad (hoy)</th><th>EESS</th><th>HCL</th><th>SIS</th><th>IIEE</th><th>Nivel</th><th>Grado</th><th>Sección</th><th>Acción</th></tr></thead><tbody>${filas.join('')}</tbody></table></div>`;
+}
+const ahoraTxt=()=>{const d=new Date();return fmt(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const celdaGS=v=>/^0\d+$/.test(v)?"'"+v:v;
+async function guardarEdicion(H,idx){
+  const esTit=idx===-1, o=esTit?H.filaTit:H.miembros[idx], est=$('editEstado');
+  const cambios=[];
+  for(const inp of $('ficha').querySelectorAll('[data-campo]')){
+    const c=CAMPOS.find(x=>x.k===inp.dataset.campo);
+    const antes=c.fecha?(esTit?H.fnTit:o.fn):o[c.k];
+    let nuevo;
+    if(c.fecha){nuevo=inp.value?parseFecha(inp.value):null;
+      if(nuevo&&nuevo>hoy()){est.innerHTML='<span class="late">La fecha de nacimiento no puede ser futura.</span>';return}
+      if((antes?iso(antes):'')===(nuevo?iso(nuevo):''))continue;
+      cambios.push({c,antes:antes?fmt(antes):'',nuevo:nuevo?fmt(nuevo):'',val:nuevo,col:esTit?'fnTit':'fn'});
+    }else if(c.sel){
+      if(inp.value==='__orig')continue;
+      nuevo=inp.value;
+      const nAntes=c.sel==='nivel'?nivelNorm(antes):c.sel==='grado'?gradoNorm(antes,nivelNorm($('ficha').querySelector('[data-campo="nivel"]').value)||nivelNorm(o.nivel)):secNorm(antes);
+      if((nAntes??(antes||''))===nuevo||(antes||'')===nuevo)continue;
+      cambios.push({c,antes:antes||'',nuevo,val:nuevo,col:c.col});
+    }else{nuevo=inp.value.trim().replace(/\s+/g,' ');
+      if(c.dni&&nuevo&&!/^\d{8}$/.test(nuevo)){est.innerHTML='<span class="late">El DNI debe tener 8 dígitos.</span>';return}
+      if(c.k==='nombre')nuevo=nuevo.toUpperCase();
+      if((antes||'')===nuevo)continue;
+      cambios.push({c,antes:antes||'',nuevo,val:nuevo,col:c.col});
+    }
+  }
+  if(!cambios.length){editando=null;ficha(H);return}
+  const btn=$('ficha').querySelector('[data-save]');btn.disabled=true;
+  if(fuente==='gsheet'){
+    const C=colsGS&&colsGS.C,id=idDe($('gsId').value),hoja=colsGS.hoja.replace(/'/g,"''");
+    const falta=cambios.filter(x=>!C||C[x.col]<0);
+    if(falta.length){est.innerHTML='<span class="late">La hoja no tiene columna para: '+falta.map(x=>esc(x.c.l)).join(', ')+'.</span>';btn.disabled=false;return}
+    est.textContent='Guardando…';ultimaCola=false;
+    const hechos=[];
+    try{
+      for(const x of cambios){
+        await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C[x.col])}${o.fila}`,values:[[celdaGS(x.nuevo)]]},{cache:false});
+        hechos.push(x);aplicar(H,o,esTit,x);
+      }
+    }catch(e){
+      est.innerHTML='<span class="late">'+esc(msgError(e))+(hechos.length?` Se guardaron ${hechos.length} de ${cambios.length} cambios.`:' No se guardó nada.')+' Presiona «Actualizar» para revisar la hoja.</span>';
+      await registrar(H,o,esTit,hechos);btn.disabled=false;render();return;
+    }
+    const okLog=await registrar(H,o,esTit,hechos);
+    editando=null;ficha(H);render();
+    const e2=$('ficha').querySelector('#telEstado');
+    mostrarAviso(`<span class="ok">${hechos.length} cambio${hechos.length>1?'s':''} guardado${hechos.length>1?'s':''} ${dondeTxt()}.</span>`+(okLog?' Quedó registrado en CAMBIOS.':' <span class="late">No se pudo escribir en la pestaña CAMBIOS: revisa que exista.</span>'));
+  }else{
+    cambios.forEach(x=>aplicar(H,o,esTit,x));
+    dirty=true;$('dirty').textContent='Hay cambios sin descargar: usa «Descargar Excel».';
+    editando=null;ficha(H);render();mostrarAviso(`${cambios.length} cambio(s) aplicados en esta sesión. Descarga el Excel para conservarlos.`);
+  }
+}
+function aplicar(H,o,esTit,x){
+  if(x.c.fecha){if(esTit){H.fnTit=x.val;o.fnTit=x.val}else o.fn=x.val}
+  else o[x.c.k]=x.val;
+}
+async function registrar(H,o,esTit,hechos){
+  if(!hechos.length)return true;
+  try{
+    await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'CAMBIOS!A1',
+      values:hechos.map(x=>[ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,esTit?H.tit+' (titular)':o.nombre,celdaGS(esTit?H.dniTit:o.dni),x.c.l,celdaGS(x.antes),celdaGS(x.nuevo)])},{cache:false});
+    return true;
+  }catch(e){return false}
+}
+function mostrarAviso(h){const el=$('avisoFicha');if(el){el.innerHTML=h;el.classList.remove('hidden')}}
+$('ficha').addEventListener('input',e=>{if(e.target.dataset.acampo){const x=$('agrEstado');if(x)x.textContent='';const g=$('agrGuardar');if(g){delete g.dataset.ok;g.textContent='Agregar al hogar'}}});
+$('ficha').addEventListener('input',e=>{if(e.target.id==='visCoord'||e.target.id==='visObs'){const x=$('visEstado');if(x)x.textContent=''}});
+$('ficha').addEventListener('change',e=>{
+  if(e.target.dataset.acampo)tipoPrevio();
+  const esA=e.target.dataset.acampo==='nivel';
+  if(e.target.dataset.campo!=='nivel'&&!esA)return;
+  const g=$('ficha').querySelector(esA?'[data-acampo="grado"]':'[data-campo="grado"]');if(!g)return;
+  const prev=g.value;g.innerHTML='<option value="">—</option>'+(GRADOS[e.target.value]||[]).map(x=>`<option ${x===prev?'selected':''}>${esc(x)}</option>`).join('');
+});
+$('ficha').addEventListener('click',e=>{
+  const H=hogares.get($('ficha').dataset.hog);if(!H)return;
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id==='titEditar'||b.dataset.edit==='-1'){editando=null;editTit=H.hog;confTit=false;ficha(H);window.scrollTo(0,0);const f=$('ficha').querySelector('.form-tit input');if(f)f.focus();return}
+  if(b.id==='titCancelar'){editTit=null;ficha(H);return}
+  if(b.id==='agrAbrir'){agregando=H.hog;editando=null;ficha(H);const f=$('ficha').querySelector('.form-agr input');if(f)f.focus();return}
+  if(b.id==='agrCancelar'){agregando=null;ficha(H);return}
+  if(b.id==='agrGuardar'){guardarNuevo(H,b);return}
+  if(b.id==='visAbrir'){visita=H.hog;H.avisoVis='';ficha(H);return}
+  if(b.id==='visCancelar'){visita=null;ficha(H);return}
+  if(b.id==='visGPS'){usarGPS();return}
+  if(b.id==='visGuardar'){guardarVisita(H,b);return}
+  if(b.id==='titGuardar'){guardarTit(H,b);return}
+  if(b.dataset.edit!=null){editando={hog:H.hog,idx:+b.dataset.edit};ficha(H);const f=$('ficha').querySelector('.editando input');if(f)f.focus()}
+  else if(b.dataset.cancel){editando=null;ficha(H)}
+  else if(b.dataset.save!=null){guardarEdicion(H,+b.dataset.save)}
+});
+
+
+// ---------- edición de la titular ----------
+let editTit=null,confTit=false;
+const CAMPOS_TIT=[ // hogar: se escribe en todas las filas del hogar
+  {k:'tit',col:'tit',l:'Apellidos y nombres de la titular',hogar:true,mayus:true},
+  {k:'dniTit',col:'dniTit',l:'DNI de la titular',hogar:true,dni:true},
+  {k:'fnTit',col:'fnTit',l:'Fecha de nacimiento',fecha:true},
+  {k:'dist',col:'dist',l:'Distrito',hogar:true,mayus:true},
+  {k:'cp',col:'cp',l:'Centro poblado',hogar:true,mayus:true},
+  {k:'com',col:'com',l:'Comunidad',hogar:true,mayus:true},
+  {k:'eess',col:'eess',l:'EESS'},
+  {k:'hc',col:'hc',l:'HCL'},
+  {k:'sis',col:'sis',l:'SIS'},
+  {k:'cse',col:'cse',l:'CSE (vigente hasta)',fecha:true,futura:true}];
+const valTit=(H,c)=>c.hogar||c.k==='fnTit'||c.k==='cse'?H[c.k]:(H.filaTit||{})[c.k];
+function formTit(H){
+  const sinFila=!H.filaTit;
+  return `<div class="form-tit"><div class="edit-grid">${CAMPOS_TIT.map(c=>{
+    const v=valTit(H,c),dis=sinFila&&!c.hogar?'disabled':'';
+    const inp=c.fecha?`<input type="date" data-tcampo="${c.k}" value="${v?iso(v):''}" ${dis}>`
+      :`<input data-tcampo="${c.k}" value="${esc(v||'')}" ${c.dni?'inputmode="numeric" maxlength="8"':''} ${dis}>`;
+    return `<label>${c.l}${inp}</label>`}).join('')}</div>
+    ${sinFila?'<p class="note">Este hogar no tiene fila propia de la titular: solo se pueden cambiar los datos que se repiten en todas las filas.</p>':''}
+    <p class="note">El nombre, el DNI, el distrito, el centro poblado y la comunidad se corrigen en <b>todas las filas del hogar</b>.</p>
+    <div class="row" style="margin-top:10px"><button class="sm" id="titGuardar">Guardar cambios</button><button class="sm sec" id="titCancelar">Cancelar</button></div>
+    <p class="note" id="titEstado" aria-live="polite"></p></div>`;
+}
+async function guardarTit(H,btn){
+  const est=$('titEstado'),cambios=[];
+  for(const inp of $('ficha').querySelectorAll('[data-tcampo]')){
+    if(inp.disabled)continue;
+    const c=CAMPOS_TIT.find(x=>x.k===inp.dataset.tcampo),antes=valTit(H,c);
+    if(c.fecha){
+      const nuevo=inp.value?parseFecha(inp.value):null;
+      if(c.k==='fnTit'&&nuevo&&nuevo>hoy()){est.innerHTML='<span class="late">La fecha de nacimiento no puede ser futura.</span>';return}
+      if((antes?iso(antes):'')===(nuevo?iso(nuevo):''))continue;
+      cambios.push({c,antes:antes?fmt(antes):'',nuevo:nuevo?fmt(nuevo):'',val:nuevo});
+    }else{
+      let nuevo=inp.value.trim().replace(/\s+/g,' ');if(c.mayus)nuevo=nuevo.toUpperCase();
+      if(c.dni){if(!/^\d{8}$/.test(nuevo)){est.innerHTML='<span class="late">El DNI de la titular debe tener 8 dígitos.</span>';return}}
+      if(c.k==='tit'&&!nuevo){est.innerHTML='<span class="late">El nombre de la titular no puede quedar vacío.</span>';return}
+      if((antes||'')===nuevo)continue;
+      cambios.push({c,antes:antes||'',nuevo,val:nuevo});
+    }
+  }
+  if(!cambios.length){editTit=null;ficha(H);return}
+  const dniCambio=cambios.find(x=>x.c.k==='dniTit');
+  if(dniCambio){
+    const otro=[...hogares.values()].find(h=>h!==H&&h.dniTit===dniCambio.nuevo);
+    if(otro){est.innerHTML=`<span class="late">El DNI ${esc(dniCambio.nuevo)} ya es de la titular del hogar ${esc(otro.hog)}. Revisa antes de guardar.</span>`;return}
+    if(!confTit){confTit=true;btn.textContent='Sí, cambiar el DNI y guardar';
+      est.innerHTML=`<span class="late">Vas a cambiar el DNI de la titular de ${esc(dniCambio.antes)} a ${esc(dniCambio.nuevo)} en todas las filas del hogar. Desde ahora se buscará con el DNI nuevo. Presiona otra vez para confirmar.</span>`;return}
+  }
+  const filas=[H.filaTit,...H.miembros].filter(Boolean);
+  btn.disabled=true;
+  if(fuente==='gsheet'){
+    const C=colsGS&&colsGS.C,id=idDe($('gsId').value),hoja=colsGS.hoja.replace(/'/g,"''");
+    const falta=cambios.filter(x=>!C||C[x.c.col]<0);
+    if(falta.length){est.innerHTML='<span class="late">La hoja no tiene columna para: '+falta.map(x=>esc(x.c.l)).join(', ')+'.</span>';btn.disabled=false;return}
+    est.textContent='Guardando…';ultimaCola=false;
+    const hechos=[];
+    try{
+      for(const x of cambios){
+        const destino=x.c.hogar?filas:[H.filaTit];
+        for(const o of destino)await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C[x.c.col])}${o.fila}`,values:[[celdaGS(x.nuevo)]]},{cache:false});
+        hechos.push(x);aplicarTit(H,filas,x);
+      }
+    }catch(e){
+      est.innerHTML='<span class="late">'+esc(msgError(e))+(hechos.length?` Se guardaron ${hechos.length} de ${cambios.length} cambios.`:' No se guardó nada.')+' Presiona «Actualizar» para revisar la hoja.</span>';
+      await registrarTit(H,filas,hechos);btn.disabled=false;render();return;
+    }
+    const okLog=await registrarTit(H,filas,hechos);
+    H.avisoTit=`<span class="ok">${hechos.length} cambio${hechos.length>1?'s':''} guardado${hechos.length>1?'s':''} ${dondeTxt()}.</span>`+(okLog?' Quedó registrado en CAMBIOS.':' <span class="late">No se pudo escribir en la pestaña CAMBIOS.</span>');
+  }else{
+    cambios.forEach(x=>aplicarTit(H,filas,x));
+    dirty=true;$('dirty').textContent='Hay cambios sin descargar: usa «Descargar Excel».';
+    H.avisoTit=`${cambios.length} cambio(s) aplicados en esta sesión. Descarga el Excel para conservarlos.`;
+  }
+  editTit=null;confTit=false;
+  if(dniCambio)$('q').value=H.dniTit;
+  ficha(H);render();
+}
+function aplicarTit(H,filas,x){
+  const k=x.c.k;
+  if(x.c.hogar){H[k]=x.val;filas.forEach(o=>o[k]=x.val)}
+  else if(k==='fnTit'||k==='cse'){H[k]=x.val;if(H.filaTit)H.filaTit[k]=x.val}
+  else if(H.filaTit)H.filaTit[k]=x.val;
+}
+async function registrarTit(H,filas,hechos){
+  if(!hechos.length||fuente!=='gsheet')return true;
+  try{
+    await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'CAMBIOS!A1',
+      values:hechos.map(x=>[ahoraTxt(),H.hog,celdaGS(H.dniTit),x.c.hogar?`todas (${filas.length})`:(H.filaTit?H.filaTit.fila:''),H.tit+' (titular)',celdaGS(H.dniTit),x.c.l,celdaGS(x.antes),celdaGS(x.nuevo)])},{cache:false});
+    return true;
+  }catch(e){return false}
+}
+
+
+
+
+// ---------- calendario por niño ----------
+const unidadTxt=(n,u)=>u==='d'?(n===0?'al nacer':`a los ${n} día${n===1?'':'s'}`):u==='m'?(n%12===0&&n>=24?`a los ${n/12} años`:(n===1?'al mes':`a los ${n} meses`)):`a los ${n} año${n===1?'':'s'}`;
+function eventosNino(m){
+  const t=hoy();
+  return reglas.map(r=>{const f=fechaRegla(m.fn,r),fin=r.hasta?fechaRegla(m.fn,r.hasta):f;
+    const est=fin<t?'pasado':(f<=addDays(t,30)?'proximo':'futuro');
+    return {...r,fecha:f,fin,est,cuando:unidadTxt(r.n,r.u)}}).sort((a,b)=>a.fecha-b.fecha||a.tipo.localeCompare(b.tipo));
+}
+function gruposPorFecha(evs){
+  const g=[];for(const e of evs){const k=iso(e.fecha);let x=g.find(y=>y.k===k);if(!x){x={k,fecha:e.fecha,fin:e.fin,cuando:e.cuando,items:[]};g.push(x)}x.items.push(e);if(e.fin>x.fin)x.fin=e.fin}
+  return g;
+}
+function listaGrupos(gr,t){
+  return gr.map(x=>{const d=diffDays(x.fecha,t),df=diffDays(x.fin,t);
+    const rel=+x.fin!==+x.fecha?(d>0?`desde ${fmt(x.fecha)} hasta ${fmt(x.fin)}`:df>=0?`hasta el ${fmt(x.fin)} (${df===0?'último día':df===1?'queda 1 día':'quedan '+df+' días'})`:`entre ${fmt(x.fecha)} y ${fmt(x.fin)}`)
+      :d===0?'hoy':d===1?'mañana':d>0?`en ${d} días`:'';
+    return `<div class="cal-g"><div class="cal-f"><b>${fmt(x.fecha)}</b><span class="est">${esc(x.cuando)}${rel?' · '+rel:''}</span></div>
+      <div class="cal-i">${x.items.map(e=>`<span class="tag t-${esc(e.tipo)}">${esc(e.nombre)}</span>`).join(' ')}</div></div>`}).join('');
+}
+function calendarioHtml(H){
+  const t=hoy();
+  const ninos=H.miembros.filter(m=>m.fn&&edad(m.fn).a<12).sort((a,b)=>b.fn-a.fn);
+  if(!ninos.length||!reglas.length)return '';
+  return `<div class="card"><h2 class="tint-h">Calendario de atenciones de los niños</h2>
+    <p class="note" style="margin-top:-4px">Según la edad: CRED (NTS 238-2025), vacunas (esquema 2026) y tamizaje de hemoglobina. Lo que <b>debió recibir</b> hay que <b>verificarlo en el carnet</b>: la aplicación no sabe si se hizo.</p>
+    ${ninos.map((m,i)=>{
+      const evs=eventosNino(m),pas=evs.filter(e=>e.est==='pasado'),pro=evs.filter(e=>e.est==='proximo'),fut=evs.filter(e=>e.est==='futuro');
+      const sig=pro[0]||fut[0];const e=edad(m.fn);
+      const prox12=fut.filter(x=>x.fecha<=addMonths(t,12));
+      return `<details class="cal" ${i===0||e.a<5?'open':''}><summary><b class="nom-${clasificar(m).c}">${esc(nombrePropio(m.nombre))}</b> <span class="est">${e.a} a ${e.m} m ${e.d} d</span>
+        ${pro.length?`<span class="tag POR">${pro.length} ahora o en 30 días</span>`:''}
+        ${pas.length?`<span class="tag VER">${pas.length} debió recibir</span>`:''}
+        ${!pro.length&&sig?`<span class="est">· próxima: ${esc(sig.nombre)} el ${fmt(sig.fecha)}</span>`:''}</summary>
+        ${pro.length?`<div class="grupo-h">Ahora o en los próximos 30 días</div>${listaGrupos(gruposPorFecha(pro),t)}`:''}
+        ${prox12.length?`<details class="cal-sub"><summary>Siguientes 12 meses (${prox12.length})</summary>${listaGrupos(gruposPorFecha(prox12),t)}</details>`:''}
+        ${pas.length?`<details class="cal-sub"><summary>Debió recibir antes de hoy (${pas.length}) · verificar en el carnet</summary>${listaGrupos(gruposPorFecha(pas).reverse(),t)}</details>`:''}
+        ${!pro.length&&!prox12.length&&!pas.length?'<p class="note">Sin atenciones en la tabla para esta edad.</p>':''}
+      </details>`}).join('')}
+  </div>`;
+}
+
+// ---------- agregar integrante ----------
+let agregando=null;
+function formAgregar(H){
+  const sel=(k,lista)=>`<select data-acampo="${k}">${'<option value="">—</option>'+lista.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`;
+  return `<div class="form-agr">
+    <b>Nuevo integrante del hogar ${esc(H.hog)}</b>
+    <p class="note" style="margin:2px 0 8px">El tipo (MO o MH) se calcula solo con la edad y si estudia. Los campos con * son obligatorios.</p>
+    <div class="edit-grid">
+      <label>Apellidos y nombres *<input data-acampo="nombre" autocomplete="off"></label>
+      <label>DNI<input data-acampo="dni" inputmode="numeric" maxlength="8" autocomplete="off"></label>
+      <label>Fecha de nacimiento *<input type="date" data-acampo="fn"></label>
+      <label>EESS<input data-acampo="eess" value="${esc((H.filaTit&&H.filaTit.eess)||(H.miembros[0]&&H.miembros[0].eess)||'')}"></label>
+      <label>HCL<input data-acampo="hc"></label>
+      <label>SIS<input data-acampo="sis"></label>
+      <label>IIEE<input data-acampo="ie"></label>
+      <label>Nivel${sel('nivel',NIVELES)}</label>
+      <label>Grado<select data-acampo="grado"><option value="">—</option></select></label>
+      <label>Sección${sel('sec',SECCIONES)}</label>
+    </div>
+    <p class="note" id="agrTipo"></p>
+    <div class="row" style="margin-top:10px"><button class="sm" id="agrGuardar">Agregar al hogar</button><button class="sm sec" id="agrCancelar">Cancelar</button></div>
+    <p class="note" id="agrEstado" aria-live="polite"></p></div>`;
+}
+function leerNuevo(){
+  const v=k=>{const el=$('ficha').querySelector(`[data-acampo="${k}"]`);return el?el.value.trim().replace(/\s+/g,' '):''};
+  return {nombre:v('nombre').toUpperCase(),dni:v('dni'),fn:v('fn')?parseFecha(v('fn')):null,eess:v('eess'),hc:v('hc'),sis:v('sis'),ie:v('ie'),nivel:v('nivel'),grado:v('grado'),sec:v('sec')};
+}
+function tipoPrevio(){
+  const n=leerNuevo(),el=$('agrTipo');if(!el)return;
+  if(!n.fn){el.textContent='';return}
+  const c=clasificar(n),e=edad(n.fn);
+  el.innerHTML=`Edad: <b>${e.a} años ${e.m} meses ${e.d} días</b> · se registrará como <span class="tag ${c.c}">${c.c==='VER'?'Verificar':c.c}</span> <span class="est">${esc(c.t)}</span>`;
+}
+async function guardarNuevo(H,btn){
+  const est=$('agrEstado'),n=leerNuevo();
+  if(!n.nombre){est.innerHTML='<span class="late">Escribe los apellidos y nombres.</span>';return}
+  if(!n.fn){est.innerHTML='<span class="late">Escribe la fecha de nacimiento.</span>';return}
+  if(n.fn>hoy()){est.innerHTML='<span class="late">La fecha de nacimiento no puede ser futura.</span>';return}
+  if(n.dni&&!/^\d{8}$/.test(n.dni)){est.innerHTML='<span class="late">El DNI debe tener 8 dígitos (o déjalo vacío si no tiene).</span>';return}
+  if(n.dni){
+    const ya=miembros.find(m=>m.dni===n.dni)||[...hogares.values()].find(h=>h.dniTit===n.dni);
+    if(ya){const hg=ya.H?ya.H.hog:ya.hog;est.innerHTML=`<span class="late">El DNI ${esc(n.dni)} ya está registrado${hg===H.hog?' en este mismo hogar':' en el hogar '+esc(hg)}. Revisa antes de agregarlo.</span>`;return}
+  }
+  const mismo=H.miembros.find(m=>norm(m.nombre)===norm(n.nombre));
+  if(mismo&&!btn.dataset.ok){btn.dataset.ok='1';btn.textContent='Sí, agregar de todos modos';est.innerHTML='<span class="late">Ya hay un integrante con ese mismo nombre en el hogar. Presiona otra vez si de verdad es otra persona.</span>';return}
+  btn.disabled=true;
+  const ref=H.filaTit||H.miembros[0]||{};
+  if(fuente==='gsheet'){
+    const C=colsGS&&colsGS.C,id=idDe($('gsId').value),hoja=colsGS.hoja.replace(/'/g,"''");
+    if(!C||C.hog<0||C.mo<0||C.fn<0){est.innerHTML='<span class="late">La hoja no tiene las columnas básicas (CODIGO DE HOGAR, APELLIDOS Y NOMBRES DEL MO O MH, FECHA DE NACIMIENTO).</span>';btn.disabled=false;return}
+    const fila=new Array(colsGS.n).fill(null);
+    const pon=(k,v)=>{if(C[k]>=0&&v!==''&&v!=null)fila[C[k]]=celdaGS(String(v))};
+    pon('n',ref.nro);pon('dist',H.dist);pon('cp',H.cp);pon('hog',H.hog);pon('dniTit',H.dniTit);pon('tit',H.tit);
+    pon('dni',n.dni);pon('mo',n.nombre);pon('fn',fmt(n.fn));pon('eess',n.eess);pon('ie',n.ie);pon('nivel',n.nivel);pon('grado',n.grado);pon('sec',n.sec);
+    pon('hc',n.hc);pon('sis',n.sis);pon('com',H.com);pon('cel',H.tels[0]);pon('cel2',H.tels[1]);pon('cel3',H.tels[2]);
+    est.textContent='Agregando…';ultimaCola=false;
+    try{
+      await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:`'${hoja}'!A1`,values:[fila]},{cache:false});
+    }catch(e){est.innerHTML='<span class="late">'+esc(msgError(e))+' Revisa la hoja antes de volver a intentarlo, para no duplicar al integrante.</span>';btn.disabled=false;return}
+    try{await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:'CAMBIOS!A1',values:[[ahoraTxt(),H.hog,celdaGS(H.dniTit),'nueva',n.nombre,celdaGS(n.dni),'INTEGRANTE AGREGADO','',`${fmt(n.fn)} · ${clasificar(n).c}`]]},{cache:false})}catch(e){}
+    agregando=null;H.avisoAgr=n.nombre;
+    await cargarGS();
+    const H2=hogares.get(H.hog);if(H2){ficha(H2);mostrarAviso(`<span class="ok">${esc(nombrePropio(n.nombre))} fue agregado al hogar ${dondeTxt()}.</span> Quedó registrado en CAMBIOS.`)}
+  }else{
+    const o={...n,hog:H.hog,dist:H.dist,cp:H.cp,com:H.com,dniTit:H.dniTit,tit:H.tit,tels:[],gest:false,fila:null,H};
+    regs.push(o);H.miembros.push(o);miembros.push(o);H.miembros.sort((a,b)=>(a.fn||0)-(b.fn||0));
+    dirty=true;$('dirty').textContent='Hay cambios sin descargar: usa «Descargar Excel».';
+    agregando=null;ficha(H);render();mostrarAviso(`${esc(nombrePropio(n.nombre))} agregado en esta sesión. Descarga el Excel para conservarlo.`);
+  }
+}
+
+// ---------- georreferencia y visitas ----------
+let visita=null;
+const numCoord=v=>{if(v==null||v==='')return null;const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+const enPeru=(la,lo)=>la!=null&&lo!=null&&la>=-18.5&&la<=0.2&&lo>=-81.5&&lo<=-68.5;
+function coordsDe(H){
+  const filas=[H.filaTit,...H.miembros].filter(Boolean);
+  for(const o of filas){const la=numCoord(o.lat),lo=numCoord(o.lon);if(la!=null||lo!=null)return {la,lo,ok:enPeru(la,lo),o}}
+  return null;
+}
+const mapaUrl=(la,lo)=>`https://www.google.com/maps/search/?api=1&query=${la},${lo}`;
+const rutaUrl=(la,lo)=>`https://www.google.com/maps/dir/?api=1&destination=${la},${lo}`;
+function parseCoords(t){
+  const m=String(t).match(/(-?\d{1,3}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)/);
+  if(!m)return null;return {la:numCoord(m[1]),lo:numCoord(m[2])};
+}
+function ubicHtml(H){
+  const c=coordsDe(H);
+  const actual=!c?'<span class="est">Sin georreferencia registrada.</span>'
+    :c.ok?`<b>${c.la.toFixed(6)}, ${c.lo.toFixed(6)}</b> · <a href="${mapaUrl(c.la,c.lo)}" target="_blank" rel="noopener">Ver en Google Maps</a> · <a href="${rutaUrl(c.la,c.lo)}" target="_blank" rel="noopener">Cómo llegar</a>`
+    :`<span class="late">Coordenadas no válidas en la hoja (${esc(c.o.lat)}, ${esc(c.o.lon)}).</span>`;
+  if(visita!==H.hog)return `<div class="ubic"><b>Domicilio</b><div style="margin-top:4px">${actual}</div>
+    <div class="row" style="margin-top:8px"><button class="sm" id="visAbrir">Registrar visita</button></div>
+    <p class="note" id="visAviso" aria-live="polite">${H.avisoVis||''}</p></div>`;
+  return `<div class="ubic"><b>Registrar visita al domicilio</b><div class="est" style="margin-top:2px">Ubicación actual: ${actual}</div>
+    <div class="row" style="margin-top:10px"><button class="sm sec" id="visGPS">Usar mi ubicación (GPS)</button></div>
+    <label style="margin-top:10px">Coordenadas (latitud, longitud)
+      <input id="visCoord" inputmode="decimal" placeholder="Ej.: -15.056300, -69.761200" autocomplete="off"></label>
+    <p class="note">Si el GPS no funciona: en Google Maps mantén el dedo sobre la casa, copia los números que aparecen arriba y pégalos aquí.</p>
+    <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);margin-top:6px"><input type="checkbox" id="visActualizar" checked style="min-height:auto"> Guardar estas coordenadas como georreferencia del hogar</label>
+    <label style="margin-top:8px">Observación de la visita
+      <textarea id="visObs" rows="2" style="min-height:60px;font:inherit"></textarea></label>
+    <div class="row" style="margin-top:10px"><button class="sm" id="visGuardar">Guardar visita</button><button class="sm sec" id="visCancelar">Cancelar</button></div>
+    <p class="note" id="visEstado" aria-live="polite"></p></div>`;
+}
+function usarGPS(){
+  const est=$('visEstado');
+  if(!navigator.geolocation){est.innerHTML='<span class="late">Este navegador no da acceso al GPS. Pega las coordenadas desde Google Maps.</span>';return}
+  est.textContent='Buscando tu ubicación…';
+  try{
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const la=pos.coords.latitude,lo=pos.coords.longitude;
+      $('visCoord').value=la.toFixed(6)+', '+lo.toFixed(6);
+      est.innerHTML=`<span class="ok">Ubicación obtenida</span> (precisión aproximada: ${Math.round(pos.coords.accuracy)} m).`+(pos.coords.accuracy>50?' <span class="late">La precisión es baja: si puedes, acércate a la casa o espera unos segundos y vuelve a intentar.</span>':'');
+    },()=>{est.innerHTML='<span class="late">El GPS no está disponible aquí. Copia las coordenadas desde Google Maps y pégalas abajo.</span>'},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  }catch(e){est.innerHTML='<span class="late">El GPS no está disponible aquí. Copia las coordenadas desde Google Maps y pégalas abajo.</span>'}
+}
+async function guardarVisita(H,btn){
+  const est=$('visEstado'),txtC=$('visCoord').value.trim(),obs=$('visObs').value.trim().replace(/\s+/g,' ');
+  let c=null;
+  if(txtC){c=parseCoords(txtC);
+    if(!c){est.innerHTML='<span class="late">No reconozco las coordenadas. Escríbelas así: -15.056300, -69.761200</span>';return}
+    if(!enPeru(c.la,c.lo)){est.innerHTML='<span class="late">Esas coordenadas quedan fuera del Perú. Revisa que la latitud vaya primero y que ambas tengan el signo menos.</span>';return}}
+  if(!c&&!obs){est.innerHTML='<span class="late">Escribe las coordenadas o una observación.</span>';return}
+  if(fuente!=='gsheet'){est.innerHTML='<span class="late">Para registrar visitas la aplicación debe estar conectada a Google Sheets.</span>';return}
+  const C=colsGS&&colsGS.C,id=idDe($('gsId').value),hoja=colsGS.hoja.replace(/'/g,"''");
+  const actualizar=c&&$('visActualizar').checked;
+  const o=H.filaTit||H.miembros[0];
+  if(actualizar&&(!C||C.lat<0||C.lon<0)){est.innerHTML='<span class="late">La hoja no tiene las columnas NU_LATITUD_PGH y NU_LONGITUD_PGH.</span>';return}
+  btn.disabled=true;est.textContent='Guardando…';ultimaCola=false;
+  try{
+    if(actualizar){
+      const ant0=coordsDe(H),antLa=ant0&&ant0.o.lat!=null?String(ant0.o.lat):'',antLo=ant0&&ant0.o.lon!=null?String(ant0.o.lon):'';
+      await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C.lat)}${o.fila}`,values:[[c.la]]},{cache:false});
+      await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C.lon)}${o.fila}`,values:[[c.lo]]},{cache:false});
+      o.lat=c.la;o.lon=c.lo;
+      try{await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:'CAMBIOS!A1',values:[
+        [ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,H.tit+' (titular)',celdaGS(H.dniTit),'Latitud',antLa,String(c.la)],
+        [ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,H.tit+' (titular)',celdaGS(H.dniTit),'Longitud',antLo,String(c.lo)]]},{cache:false})}catch(e){}
+    }
+    await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:'VISITAS!A1',
+      values:[[ahoraTxt(),H.hog,celdaGS(H.dniTit),H.tit,H.cp||H.com,c?c.la:'',c?c.lo:'',obs]]},{cache:false});
+  }catch(e){
+    est.innerHTML='<span class="late">'+esc(msgError(e))+' Revisa la pestaña VISITAS antes de volver a guardar, para no duplicar la visita.</span>';btn.disabled=false;return;
+  }
+  visita=null;
+  H.avisoVis=`<span class="ok">Visita registrada ${dondeTxt()}</span>`+(actualizar?' y georreferencia del hogar actualizada.':'.');
+  ficha(H);
+}
+
+// ======================================================================
+// CONEXIÓN CON GOOGLE + MODO SIN INTERNET
+// Todo lo que la app lee de Google queda guardado en el celular (IndexedDB).
+// Lo que se escribe sin señal entra a una cola y se envía cuando hay señal.
+// ======================================================================
+const CFG={
+  clientId:'686558389919-8nkt1ufnb5rafh38iim9mkeo7sor6ieo.apps.googleusercontent.com',
+  scopes:'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly'
+};
+let ultimaCola=false,origenTxt='',tokClient=null,token=null,tokenExp=0;
+const dondeTxt=()=>ultimaCola?'en el celular (se enviará cuando haya señal)':'en la hoja';
+
+// ---------- IndexedDB mínimo ----------
+const DB={
+  _db:null,
+  abrir(){if(this._db)return Promise.resolve(this._db);return new Promise((res,rej)=>{const r=indexedDB.open('padron-juntos',1);
+    r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('cola',{keyPath:'id',autoIncrement:true});d.createObjectStore('archivos')};
+    r.onsuccess=()=>{this._db=r.result;res(this._db)};r.onerror=()=>rej(r.error)})},
+  async tx(st,modo,fn){const d=await this.abrir();return new Promise((res,rej)=>{const t=d.transaction(st,modo),o=t.objectStore(st);let out;const r=fn(o);if(r)r.onsuccess=()=>{out=r.result};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error)})},
+  get(st,k){return this.tx(st,'readonly',o=>o.get(k))},
+  put(st,v,k){return this.tx(st,'readwrite',o=>k===undefined?o.put(v):o.put(v,k))},
+  del(st,k){return this.tx(st,'readwrite',o=>o.delete(k))},
+  todos(st){return this.tx(st,'readonly',o=>o.getAll())},
+  claves(st){return this.tx(st,'readonly',o=>o.getAllKeys())}
+};
+
+// ---------- sesión de Google ----------
+function cargarTokenGuardado(){try{const t=JSON.parse(localStorage.getItem('gtoken')||'null');if(t&&t.exp>Date.now()+60000){token=t.v;tokenExp=t.exp}}catch(e){}}
+const tokenValido=()=>!!token&&Date.now()<tokenExp-60000;
+function initGIS(){if(!tokClient&&window.google&&google.accounts&&google.accounts.oauth2)tokClient=google.accounts.oauth2.initTokenClient({client_id:CFG.clientId,scope:CFG.scopes,callback:()=>{}});return tokClient}
+function pedirToken(prompt){
+  return new Promise((res,rej)=>{
+    if(!navigator.onLine)return rej({code:'offline',message:'Sin señal'});
+    if(!initGIS())return rej({code:'gis',message:'No cargó el inicio de sesión de Google. Revisa tu conexión y recarga la app.'});
+    tokClient.callback=r=>{if(r.error)return rej({code:'needs_reauth',message:r.error_description||r.error});
+      token=r.access_token;tokenExp=Date.now()+(+r.expires_in||3600)*1000;
+      try{localStorage.setItem('gtoken',JSON.stringify({v:token,exp:tokenExp}))}catch(e){}
+      pintarEstado();res(token)};
+    tokClient.error_callback=e=>rej({code:'needs_reauth',message:e&&e.type==='popup_closed'?'Cerraste la ventana de Google.':'No se pudo iniciar sesión con Google.'});
+    tokClient.requestAccessToken({prompt:prompt??''});
+  });
+}
+async function gfetch(url,opt={}){
+  if(!tokenValido())throw {code:'sin_token',message:'Sin sesión de Google'};
+  let r;
+  try{r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+token,...(opt.body?{'Content-Type':'application/json'}:{})}})}
+  catch(e){throw {code:'offline',message:'Sin señal'}}
+  if(r.status===401){token=null;try{localStorage.removeItem('gtoken')}catch(e){};pintarEstado();throw {code:'needs_reauth',message:'Sesión vencida'}}
+  if(!r.ok){let m='';try{const j=await r.json();m=j.error&&j.error.message||''}catch(e){};throw {code:'tool_error',message:m||('Error '+r.status)}}
+  return r;
+}
+
+// ---------- copia local de las hojas ----------
+const hojaDeRango=rg=>{const m=String(rg).match(/^'?(.*?)'?!/);return m?m[1].replace(/''/g,"'"):'Hoja1'};
+const claveHoja=(id,h)=>`vals|${id}|${h}`;
+function colNum(l){let n=0;for(const c of l)n=n*26+(c.charCodeAt(0)-64);return n-1}
+function aplicarEnCopia(vals,rango,valores,anexar){
+  if(anexar){for(const fila of valores)vals.push(fila.map(v=>v==null?'':String(v)));return vals}
+  const m=String(rango).split('!').pop().match(/^([A-Z]+)(\d+)/);if(!m)return vals;
+  const c0=colNum(m[1]),r0=+m[2]-1;
+  valores.forEach((fila,i)=>{const r=r0+i;while(vals.length<=r)vals.push([]);fila.forEach((v,j)=>{if(v==null)return;const row=vals[r];while(row.length<=c0+j)row.push('');row[c0+j]=String(v).replace(/^'/,'')})});
+  return vals;
+}
+async function tocarCopia(id,rango,valores,anexar){
+  const k=claveHoja(id,hojaDeRango(rango));const c=await DB.get('kv',k);if(!c)return;
+  c.values=aplicarEnCopia(c.values||[],rango,valores,anexar);await DB.put('kv',c,k);
+}
+
+// ---------- cola de pendientes ----------
+async function contarCola(){try{return (await DB.claves('cola')).length}catch(e){return 0}}
+async function encolar(tool,input){await DB.put('cola',{tool,input,t:Date.now()});ultimaCola=true;pintarEstado();
+  aviso('Sin señal: quedó guardado en el celular. Se enviará cuando haya señal.');}
+async function ejecutarEscritura(tool,input){
+  const base=`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(input.spreadsheetId)}/values/${encodeURIComponent(input.range)}`;
+  if(tool==='update_values')return gfetch(base+'?valueInputOption=USER_ENTERED',{method:'PUT',body:JSON.stringify({values:input.values})});
+  return gfetch(base+':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',{method:'POST',body:JSON.stringify({values:input.values})});
+}
+let enviando=false;
+async function enviarPendientes(manual){
+  if(enviando)return;
+  const ops=await DB.todos('cola');if(!ops.length){pintarEstado();return}
+  if(!navigator.onLine){if(manual)aviso('Todavía no hay señal.');return}
+  if(!tokenValido()){if(!manual)return;try{await pedirToken('')}catch(e){aviso(e.message||'No se pudo iniciar sesión.');return}}
+  enviando=true;pintarEstado();let ok=0,error=null;
+  for(const op of ops.sort((a,b)=>a.id-b.id)){
+    try{await ejecutarEscritura(op.tool,op.input);await DB.del('cola',op.id);ok++}
+    catch(e){error=e;break}
+  }
+  enviando=false;pintarEstado();
+  if(error&&error.code!=='offline')aviso(`Se enviaron ${ok}. Uno falló: ${error.message}. Revisa y vuelve a intentar.`);
+  else if(error)aviso(`Se enviaron ${ok}. Se cortó la señal: el resto se enviará después.`);
+  else{aviso(`Listo: se enviaron ${ok} cambio${ok===1?'':'s'} a tu hoja.`);if(typeof cargarGS==='function')cargarGS()}
+}
+
+// ---------- "conector" que usa el resto de la app ----------
+const GAPI={
+  async callTool(server,tool,input){
+    if(server==='Google Sheets'){
+      if(tool==='get_values'){
+        const k=claveHoja(input.spreadsheetId,hojaDeRango(input.range));
+        try{
+          const r=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(input.spreadsheetId)}/values/${encodeURIComponent(input.range)}`);
+          const j=await r.json();
+          // si hay pendientes, se aplican encima de lo recién leído para no "perderlos" en pantalla
+          const vals=j.values||[];
+          for(const op of (await DB.todos('cola')).sort((a,b)=>a.id-b.id))if(hojaDeRango(op.input.range)===hojaDeRango(input.range)&&op.input.spreadsheetId===input.spreadsheetId)aplicarEnCopia(vals,op.input.range,op.input.values,op.tool==='append_values');
+          await DB.put('kv',{values:vals,t:Date.now()},k);
+          return {payload:{range:j.range,values:vals}};
+        }catch(e){
+          if(e.code!=='offline'&&e.code!=='sin_token')throw e;
+          const c=await DB.get('kv',k);
+          if(!c)throw e.code==='offline'?{code:'offline',message:'Sin señal y sin datos guardados en el celular.'}:{code:'server_not_connected'};
+          return {payload:{values:c.values},offline:true,guardado:c.t};
+        }
+      }
+      if(tool==='update_values'||tool==='append_values'){
+        const pend=await contarCola();
+        if(!pend&&navigator.onLine&&tokenValido()){
+          try{await ejecutarEscritura(tool,input);await tocarCopia(input.spreadsheetId,input.range,input.values,tool==='append_values');return {payload:{ok:true}}}
+          catch(e){if(e.code!=='offline')throw e}
+        }
+        await encolar(tool,input);await tocarCopia(input.spreadsheetId,input.range,input.values,tool==='append_values');
+        return {payload:{queued:true}};
+      }
+    }
+    if(server==='Google Drive'&&tool==='search_files'){
+      const m=String(input.query).match(/parentId = '([^']+)'/);const carpeta=m?m[1]:'root';const k='drive|'+carpeta;
+      try{
+        const q=encodeURIComponent(`'${carpeta}' in parents and trashed = false`);
+        const r=await gfetch(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime%20desc&pageSize=200&fields=files(id,name,mimeType,modifiedTime,webViewLink,size)`);
+        const j=await r.json();
+        const files=(j.files||[]).map(f=>({id:f.id,title:f.name,mimeType:f.mimeType,modifiedTime:f.modifiedTime,viewUrl:f.webViewLink,size:f.size}));
+        await DB.put('kv',{files,t:Date.now()},k);return {payload:{files}};
+      }catch(e){
+        if(e.code!=='offline'&&e.code!=='sin_token')throw e;
+        const c=await DB.get('kv',k);if(!c)throw e.code==='offline'?{code:'offline',message:'Sin señal y esta carpeta no está guardada en el celular.'}:{code:'server_not_connected'};
+        return {payload:{files:c.files},offline:true,guardado:c.t};
+      }
+    }
+    throw {code:'bad_request',message:'Operación no soportada'};
+  }
+};
+
+// ---------- documentos guardados en el celular ----------
+async function bajarDoc(f){
+  const nativo=String(f.mimeType).startsWith('application/vnd.google-apps.');
+  const url=nativo?`https://www.googleapis.com/drive/v3/files/${f.id}/export?mimeType=application%2Fpdf`:`https://www.googleapis.com/drive/v3/files/${f.id}?alt=media`;
+  const r=await gfetch(url);const blob=await r.blob();
+  const nombre=nativo&&!/\.pdf$/i.test(f.title)?f.title+'.pdf':f.title;
+  await DB.put('archivos',{blob,nombre,mime:blob.type,t:Date.now(),modificado:f.modifiedTime},f.id);
+}
+async function abrirDocLocal(id){
+  const a=await DB.get('archivos',id);if(!a)return aviso('Ese documento no está guardado en el celular.');
+  const url=URL.createObjectURL(a.blob),el=document.createElement('a');el.href=url;el.download=a.nombre;document.body.appendChild(el);el.click();el.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+
+// ---------- barra de estado ----------
+let tToast=null;
+function aviso(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.remove('hidden');clearTimeout(tToast);tToast=setTimeout(()=>el.classList.add('hidden'),5000)}
+async function pintarEstado(){
+  const on=navigator.onLine,n=await contarCola();
+  const re=$('redEstado');re.textContent=on?'En línea':'Sin señal';re.classList.toggle('off',!on);
+  const ce=$('colaEstado');ce.classList.toggle('hidden',!n);ce.classList.add('cola');ce.textContent=enviando?'Enviando…':`${n} pendiente${n===1?'':'s'} de enviar`;
+  $('btnEnviar').classList.toggle('hidden',!n||!on||enviando);
+  $('btnGoogle').classList.toggle('hidden',tokenValido()||!on);
+}
+let promptInstalar=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstalar=e;$('btnInstalar').classList.remove('hidden')});
+window.addEventListener('appinstalled',()=>{$('btnInstalar').classList.add('hidden');aviso('App instalada.')});
+async function iniciarApp(){
+  mcp=GAPI;cargarTokenGuardado();
+  $('btnGoogle').addEventListener('click',async()=>{try{await pedirToken(tokenValido()?'':'consent');aviso('Sesión iniciada con Google.');await enviarPendientes(false);cargarGS()}catch(e){aviso(e.message||'No se pudo iniciar sesión.')}});
+  $('btnEnviar').addEventListener('click',()=>enviarPendientes(true));
+  $('btnInstalar').addEventListener('click',async()=>{if(!promptInstalar)return;promptInstalar.prompt();await promptInstalar.userChoice;promptInstalar=null;$('btnInstalar').classList.add('hidden')});
+  window.addEventListener('online',()=>{pintarEstado();aviso('Volvió la señal.');enviarPendientes(false)});
+  window.addEventListener('offline',()=>{pintarEstado();aviso('Sin señal: puedes seguir trabajando, los cambios se guardan en el celular.')});
+  setInterval(pintarEstado,30000);
+  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  await pintarEstado();
+  cargarGS();
+}
+
+// ---------- Google Sheets ----------
+let mcp=null,fuente='archivo',colsGS=null;
+const GS='Google Sheets';
+const DEFAULT_ID='19bxzqWqe9kzpsOjC9IXZw83KhYx0zrIwGGyahnoGmL4';
+const idDe=s=>{const m=String(s).match(/\/d\/([A-Za-z0-9_-]{20,})/);return m?m[1]:String(s).trim()};
+$('gsId').value=load('gsId')||DEFAULT_ID;$('gsHoja').value=load('gsHoja')||'Hoja1';
+function msgError(e){
+  const c=e&&e.code;
+  if(c==='offline')return e.message||'Sin señal.';
+  if(c==='gis')return e.message;
+  if(c==='needs_reauth')return 'Tu sesión de Google venció. Presiona «Conectar con Google» arriba.';
+  if(c==='server_not_connected'||c==='selection_required')return 'No has iniciado sesión con Google. Presiona «Conectar con Google» arriba.';
+  if(c==='approval_required')return 'Hace falta tu permiso para usar Google Sheets: presiona el botón otra vez y acepta.';
+  if(c==='not_in_manifest')return 'Rechazaste el acceso a Google Sheets para esta página. Puedes volver a permitirlo desde el menú de la página.';
+  if(c==='blocked_by_policy')return 'Google Sheets no está disponible para esta página.';
+  if(c==='server_unavailable')return 'Google Sheets no respondió. Intenta de nuevo en un momento.';
+  if(c==='tool_error')return 'Google respondió con un error: '+(e.message||'revisa el enlace y el nombre de la pestaña.');
+  if(c==='response_too_large')return 'La hoja es demasiado grande para leerla de una vez.';
+  if(c==='not_granted'||c==='capability_disabled'||c==='held_export')return 'No hay datos guardados en el celular. Conéctate a internet y presiona «Conectar con Google».';
+  return 'No se pudo conectar con Google Sheets'+(e&&e.message?': '+e.message:'.');
+}
+async function cargarGS(){
+  const id=idDe($('gsId').value),hoja=$('gsHoja').value.trim()||'Hoja1',b=$('gsCargar');
+  if(!mcp){$('gsInfo').innerHTML='<span class="late">No hay datos guardados en el celular. Conéctate a internet y presiona «Conectar con Google».</span>';$('loadInfo').textContent='Sin conexión a Google Sheets: carga un archivo Excel.';origen(true);return}
+  store('gsId',id);store('gsHoja',hoja);
+  b.disabled=true;b.textContent='Cargando…';$('gsActualizar').disabled=true;$('gsActualizar').textContent='Actualizando…';$('gsInfo').textContent='Leyendo la hoja…';
+  try{
+    const r=await mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ6000`},{cache:false});
+    const p=r.payload||{},vals=p.values||(p.content&&p.content.values)||[];
+    origenTxt=r.offline?`<span class="late">Sin señal:</span> datos guardados en el celular el ${fmtHora(new Date(r.guardado))}. `:'<span class="ok">Datos al día.</span> ';
+    fuente='gsheet';procesar([{name:hoja,rows:vals}]);
+    const falt=colsGS&&['cel2','cel3'].filter(k=>colsGS.C[k]<0);
+    if(!r.offline){ // deja listo en el celular lo necesario para trabajar sin señal
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I20000'}).catch(()=>{});
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'VISITAS!A1:H20000'}).catch(()=>{});
+      mcp.callTool('Google Drive','search_files',{query:"parentId = '1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-'"}).catch(()=>{});
+    }
+    $('gsInfo').innerHTML=`<span class="ok">Hoja leída.</span> Los celulares que guardes en una ficha se escriben en la hoja.`+(falt&&falt.length?' <span class="late">Faltan las columnas CELULAR 2 / CELULAR 3: agrégalas en la hoja para guardar más de un número.</span>':'');
+  }catch(e){const m='<span class="late">'+esc(msgError(e))+'</span>';$('gsInfo').innerHTML=m;$('loadInfo').innerHTML=m;if(e.code!=='server_not_connected'&&e.code!=='offline')origen(true);pintarEstado()}
+  finally{b.disabled=false;b.textContent='Cargar desde Google Sheets';$('gsActualizar').disabled=false;$('gsActualizar').textContent='Actualizar'}
+}
+const colLetra=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+async function guardarTelsGS(H){
+  const id=idDe($('gsId').value),C=colsGS&&colsGS.C;
+  const pon=h=>{H.estadoGS=h;const el=$('telEstado');if(el&&$('ficha').dataset.hog===H.hog)el.innerHTML=h};
+  if(!mcp||!C||C.cel<0){pon('<span class="late">No se pudo guardar: falta la columna CELULAR en la hoja.</span>');return}
+  const filas=[H.filaTit,...H.miembros].filter(Boolean);
+  const cols=[['cel',0],['cel2',1],['cel3',2]].filter(([k])=>C[k]>=0);
+  pon('Guardando…');ultimaCola=false;
+  let ok=0,err=null;
+  const seguidas=C.cel>=0&&C.wa===C.cel+1&&C.cel2===C.cel+2&&C.cel3===C.cel+3;
+  for(const o of filas){
+    if(seguidas){
+      try{await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${colsGS.hoja.replace(/'/g,"''")}'!${colLetra(C.cel)}${o.fila}:${colLetra(C.cel3)}${o.fila}`,values:[[H.tels[0]||'',o.waOrig||'',H.tels[1]||'',H.tels[2]||'']]},{cache:false});ok++}
+      catch(e){err=e;break}
+      continue;
+    }
+    for(const [k,i] of cols){
+      try{await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${colsGS.hoja.replace(/'/g,"''")}'!${colLetra(C[k])}${o.fila}`,values:[[H.tels[i]||'']]},{cache:false});ok++}
+      catch(e){err=e;break}
+    }
+    if(err)break;
+  }
+  if(err)pon('<span class="late">'+esc(msgError(err))+' Algunos números pueden no haberse guardado: vuelve a cargar la hoja para revisar.</span>');
+  else pon(`<span class="ok">Guardado ${dondeTxt()} (${filas.length} fila${filas.length>1?'s':''} del hogar).</span>`+(cols.length<3&&H.tels.length>cols.length?' <span class="late">Solo se guardó lo que cabe en las columnas existentes.</span>':''));
+}
+$('gsCargar').addEventListener('click',cargarGS);
+function origen(abrir){$('origen').classList.toggle('hidden',!abrir);$('verOrigen').setAttribute('aria-expanded',abrir)}
+$('verOrigen').addEventListener('click',()=>origen($('origen').classList.contains('hidden')));
+$('gsActualizar').addEventListener('click',()=>{if(fuente==='archivo'&&regs.length&&!mcp){origen(true);return}cargarGS()});
+iniciarApp();
+$('q').addEventListener('input',buscar);
+$('limpiar').onclick=()=>{$('q').value='';buscar();$('q').focus()};
+$('res').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(b)ficha(hogares.get(b.dataset.h))});
+$('ficha').addEventListener('click',e=>{const b=e.target.closest('button[data-h]');if(b){const H=hogares.get(b.dataset.h);$('q').value=H.dniTit;ficha(H);window.scrollTo(0,0)}});
+
+// ---------- agenda ----------
+function parseReglas(t){const out=[],err=[];t.split('\n').forEach((l,i)=>{l=l.trim();if(!l||l.startsWith('#'))return;const p=l.split('|').map(s=>s.trim());const re=/^(\d+)\s*([dma])$/i;const m=p[2]&&p[2].match(re),h=p[3]?p[3].match(re):null;if(p.length<3||!m||(p[3]&&!h)){err.push(i+1);return}out.push({tipo:p[0],nombre:p[1],n:+m[1],u:m[2].toLowerCase(),hasta:h?{n:+h[1],u:h[2].toLowerCase()}:null})});return{out,err}}
+const fechaRegla=(fn,r)=>r.u==='d'?addDays(fn,r.n):addMonths(fn,r.u==='m'?r.n:r.n*12);
+function eventosDe(m,a,b){
+  const ev=[];
+  if(m.cita&&m.cita>=a&&m.cita<=b)ev.push({fecha:m.cita,tipo:m.gest?'Prenatal':'Cita',nombre:m.tcita||'Cita programada',real:true});
+  if(m.fn)for(const r of reglas){const f=fechaRegla(m.fn,r);if(f>=a&&f<=b)ev.push({fecha:f,tipo:r.tipo,nombre:r.nombre,real:false})}
+  if(m.gest&&m.fur){const s=[];for(let x=8;x<=32;x+=4)s.push(x);s.push(34,36,37,38,39,40);for(const x of s){const f=addDays(m.fur,x*7);if(f>=a&&f<=b)ev.push({fecha:f,tipo:'Prenatal',nombre:'Control prenatal (semana '+x+')',real:false})}}
+  return ev;
+}
+function rangoActual(){
+  const t=hoy(),v=$('rango').value;let a=t,b=t;
+  if(v==='manana')a=b=addDays(t,1);else if(v==='hoyman')b=addDays(t,1);
+  else if(v==='semana'){a=addDays(t,-((t.getDay()+6)%7));b=addDays(a,6)}
+  else if(v==='7')b=addDays(t,6);else if(v==='30')b=addDays(t,29);
+  else if(v==='custom'){a=parseFecha($('desde').value)||t;b=parseFecha($('hasta').value)||a}
+  return[a,b];
+}
+const lugar=m=>m.H?(m.H.cp||m.H.com):'';
+function llenarCom(){const d=$('fDist').value;const cs=[...new Set(miembros.filter(m=>!d||m.H.dist===d).map(lugar).filter(Boolean))].sort();$('fCom').innerHTML='<option value="">Todos</option>'+cs.map(c=>`<option>${esc(c)}</option>`).join('')}
+function mensaje(e){
+  const d=diffDays(e.fecha,hoy()),cuando=d===0?'hoy':d===1?'mañana':'el '+fmt(e.fecha);
+  return($('plantilla').value||PLANTILLA_EJEMPLO).replaceAll('{titular}',nombrePropio(e.m.H.tit)).replaceAll('{miembro}',nombrePropio(e.m.nombre))
+    .replaceAll('{atencion}',e.nombre.toLowerCase().startsWith('cred')?'su control '+e.nombre:'su atención: '+e.nombre.toLowerCase())
+    .replaceAll('{cuando}',cuando).replaceAll('{eess}',e.m.eess?nombrePropio(e.m.eess):'el establecimiento de salud');
+}
+function render(){
+  const[a,b]=rangoActual(),desde=$('vencidos').checked?addDays(a,-30):a,fd=$('fDist').value,fc=$('fCom').value,ft=$('fTipo').value,t=hoy();
+  eventosVista=[];
+  for(const m of miembros){if(fd&&m.H.dist!==fd)continue;if(fc&&lugar(m)!==fc)continue;for(const e of eventosDe(m,desde,b)){if(ft&&e.tipo!==ft)continue;eventosVista.push({...e,m})}}
+  eventosVista.sort((x,y)=>x.fecha-y.fecha||lugar(x.m).localeCompare(lugar(y.m))||x.m.H.hog.localeCompare(y.m.H.hog));
+  const tipos=[...new Set(reglas.map(r=>r.tipo).concat(['Prenatal','Cita']))],sel=$('fTipo').value;
+  $('fTipo').innerHTML='<option value="">Todos</option>'+tipos.map(x=>`<option ${x===sel?'selected':''}>${esc(x)}</option>`).join('');
+  const hs=new Set(eventosVista.map(e=>e.m.H.hog)),sinCel=new Set(eventosVista.filter(e=>!e.m.H.tels[0]).map(e=>e.m.H.hog)),n=x=>eventosVista.filter(e=>e.tipo===x).length;
+  $('stats').innerHTML=[[hs.size,'hogares a contactar'],[eventosVista.length,'atenciones'],[n('CRED'),'CRED'],[n('Vacuna'),'vacunas'],[n('Hierro')+n('Hemoglobina'),'hierro / hemoglobina'],[sinCel.size,'hogares sin celular']]
+    .map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join('')+`<div class="stat" style="background:#fff;border:1px dashed var(--line)"><span>Periodo</span><b style="font-size:15px">${fmt(a)}${+a!==+b?' – '+fmt(b):''}</b></div>`;
+  const tb=$('tabla').querySelector('tbody');
+  if(!miembros.length)tb.innerHTML='<tr><td colspan="8" class="empty">Carga el padrón para ver la agenda.</td></tr>';
+  else if(!eventosVista.length)tb.innerHTML='<tr><td colspan="8" class="empty">No hay atenciones en este periodo con estos filtros.</td></tr>';
+  else tb.innerHTML=eventosVista.map((e,i)=>{const d=diffDays(e.fecha,t),c=e.m.H.tels[0];
+    return `<tr><td><b>${fmt(e.fecha)}</b><br>${d===0?'hoy':d===1?'mañana':d<0?`<span class="late">atrasado ${-d} d</span>`:''}</td>
+    <td>${esc(nombrePropio(e.m.H.tit))}<br><span class="est">DNI ${esc(e.m.H.dniTit)} · ${esc(lugar(e.m))}</span></td>
+    <td>${c||'<span class="late">sin número</span>'}</td><td>${esc(nombrePropio(e.m.nombre))}</td><td>${edadTxt(e.m.fn,e.fecha)}</td>
+    <td><span class="tag t-${esc(e.tipo)}">${esc(e.tipo)}</span><br>${esc(e.nombre)}<br>${e.real?'<span class="real">cita real</span>':'<span class="est">estimada por edad</span>'}</td>
+    <td>${esc(e.m.eess)}</td>
+    <td>${c?`<a class="wa" href="https://wa.me/51${c}?text=${encodeURIComponent(mensaje(e))}" target="_blank" rel="noopener">WhatsApp</a><br>`:''}<button class="sm sec" data-c="${i}" style="margin-top:4px">Copiar mensaje</button> <button class="sm sec" data-f="${esc(e.m.H.dniTit)}" style="margin-top:4px">Ver familia</button></td></tr>`}).join('');
+  const gs=miembros.filter(m=>m.gest&&!m.fur&&!m.cita&&(!fd||m.H.dist===fd)&&(!fc||lugar(m)===fc));
+  $('gestCard').classList.toggle('hidden',!gs.length);
+  $('gestTabla').querySelector('tbody').innerHTML=gs.map(m=>`<tr><td>${esc(nombrePropio(m.nombre))}</td><td>Titular DNI ${esc(m.H.dniTit)} · ${esc(lugar(m))}</td><td>${m.H.tels[0]||'sin número'}</td><td>${esc(m.eess)}</td></tr>`).join('');
+}
+$('tabla').addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.c!=null){const t=mensaje(eventosVista[+b.dataset.c]);(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>{b.textContent='Copiado';setTimeout(()=>b.textContent='Copiar mensaje',1500)}).catch(()=>{b.textContent='No se pudo copiar'})}
+  if(b.dataset.f!=null){tab('familias');$('q').value=b.dataset.f;buscar();window.scrollTo(0,0)}
+});
+['rango','fCom','fTipo','vencidos','desde','hasta'].forEach(id=>$(id).addEventListener('change',()=>{
+  if(id==='rango'){const c=$('rango').value==='custom';$('lDesde').classList.toggle('hidden',!c);$('lHasta').classList.toggle('hidden',!c);if(c&&!$('desde').value){$('desde').value=iso(hoy());$('hasta').value=iso(addDays(hoy(),6))}}
+  render();
+}));
+$('fDist').addEventListener('change',()=>{llenarCom();render()});
+function aplicarReglas(){const{out,err}=parseReglas($('reglas').value);reglas=out;store('reglasJuntos_v2',$('reglas').value);$('reglasInfo').innerHTML=`${out.length} reglas activas.`+(err.length?` <span class="late">Líneas con error: ${err.join(', ')}</span>`:'');render()}
+$('guardar').onclick=aplicarReglas;$('reset').onclick=()=>{$('reglas').value=REGLAS_EJEMPLO;aplicarReglas()};
+$('plantilla').addEventListener('input',()=>store('plantillaJuntos',$('plantilla').value));
+
+
+// ---------- cambios e informes ----------
+const MARCA='PADRÓN CARGADO';
+let infDatos=null,infVista=null,confMarca=false;
+function fechaHora(v){
+  if(v==null||v==='')return null;
+  if(typeof v==='number'){const ms=Math.round((v-25569)*86400000);const d=new Date(ms);return new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),d.getUTCHours(),d.getUTCMinutes())}
+  const m=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?/);if(!m)return null;
+  let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0));
+}
+const fmtHora=d=>d?fmt(d)+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):'';
+async function cargarInforme(){
+  const info=$('infInfo');
+  if(!mcp||fuente!=='gsheet'){info.innerHTML='<span class="late">Para ver el resumen, la aplicación debe estar conectada a Google Sheets.</span>';return}
+  const id=idDe($('gsId').value);info.textContent='Leyendo CAMBIOS y VISITAS…';$('infCargar').disabled=true;
+  try{
+    const [rc,rv]=await Promise.all([
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I20000'},{cache:false}),
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'VISITAS!A1:H20000'},{cache:false}).catch(()=>({payload:{values:[]}}))]);
+    const vc=(rc.payload&&rc.payload.values)||[],vv=(rv.payload&&rv.payload.values)||[];
+    const cambios=[],marcas=[];
+    vc.slice(1).forEach((r,i)=>{if(!r||!r.length)return;const o={i,fh:fechaHora(r[0]),hog:txt(r[1]),dniTit:dniTxt(r[2]),fila:txt(r[3]),integ:txt(r[4]),dni:dniTxt(r[5]),campo:txt(r[6]),antes:txt(r[7]),nuevo:txt(r[8])};
+      if(o.campo===MARCA)marcas.push(o);else cambios.push(o)});
+    const visitas=vv.slice(1).filter(r=>r&&r.length).map((r,i)=>({i,fh:fechaHora(r[0]),hog:txt(r[1]),dniTit:dniTxt(r[2]),tit:txt(r[3]),cp:txt(r[4]),la:txt(r[5]),lo:txt(r[6]),obs:txt(r[7])}));
+    infDatos={cambios,marcas,visitas};
+    const sel=$('infPeriodo'),prev=sel.value;
+    const ops=[];
+    if(marcas.length){const u=marcas[marcas.length-1];ops.push([`m${marcas.length-1}`,`Desde la última carga del padrón (${fmtHora(u.fh)})`])}
+    ops.push(['hoy',`Solo hoy (${fmt(hoy())})`],['semana','Últimos 7 días']);
+    marcas.slice(0,-1).reverse().forEach((m,k)=>{const idx=marcas.length-2-k;ops.push([`m${idx}`,`Carga del ${fmtHora(m.fh)} (hasta la siguiente)`])});
+    ops.push(['todo','Todo el historial']);
+    sel.innerHTML=ops.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');
+    if(prev&&ops.some(o=>o[0]===prev))sel.value=prev;
+    info.textContent=`${cambios.length} cambio(s) y ${visitas.length} visita(s) en total en la hoja.`+(marcas.length?'':' Todavía no marcaste ninguna carga de padrón.');
+    mostrarInforme();
+  }catch(e){info.innerHTML='<span class="late">'+esc(msgError(e))+(e&&e.code==='tool_error'?' Revisa que existan las pestañas CAMBIOS y VISITAS.':'')+'</span>'}
+  finally{$('infCargar').disabled=false}
+}
+function filtroPeriodo(){
+  const v=$('infPeriodo').value,{marcas}=infDatos,t=hoy();
+  if(v==='hoy')return {desde:t,hasta:null,etq:'Hoy, '+fmt(t)};
+  if(v==='semana')return {desde:addDays(t,-6),hasta:null,etq:'Del '+fmt(addDays(t,-6))+' al '+fmt(t)};
+  if(v&&v[0]==='m'){const k=+v.slice(1),m=marcas[k],sig=marcas[k+1];return {desdeFila:m.i,hastaFila:sig?sig.i:null,desde:m.fh,hasta:sig?sig.fh:null,etq:'Desde la carga del padrón del '+fmtHora(m.fh)+(sig?' hasta el '+fmtHora(sig.fh):'')}}
+  return {etq:'Todo el historial'};
+}
+function mostrarInforme(){
+  if(!infDatos)return;
+  const f=filtroPeriodo();
+  const okC=c=>f.desdeFila!=null?(c.i>f.desdeFila&&(f.hastaFila==null||c.i<f.hastaFila)):(!f.desde||(c.fh&&c.fh>=f.desde));
+  const okV=v=>f.desde?(v.fh&&v.fh>=f.desde&&(!f.hasta||v.fh<f.hasta)):true;
+  const cs=infDatos.cambios.filter(okC),vs=infDatos.visitas.filter(okV);
+  const porCampo={};cs.forEach(c=>porCampo[c.campo]=(porCampo[c.campo]||0)+1);
+  const camposOrd=Object.entries(porCampo).sort((a,b)=>b[1]-a[1]);
+  const max=camposOrd.length?camposOrd[0][1]:1;
+  const hogs=new Set(cs.map(c=>c.hog).concat(vs.map(v=>v.hog)));
+  const integ=new Set(cs.map(c=>c.hog+'|'+c.integ));
+  const geo=cs.filter(c=>c.campo==='Latitud').length;
+  const porHog={};cs.forEach(c=>{(porHog[c.hog]=porHog[c.hog]||[]).push(c)});
+  const titDe=h=>{const H=hogares.get(h);return H?H.tit:''};
+  infVista={f,cs,vs,camposOrd,porHog};
+  $('infDescargar').disabled=!(cs.length||vs.length);
+  $('infCuerpo').innerHTML=`
+  <div class="card">
+    <h2>${esc(f.etq)}</h2>
+    <div class="stats">
+      <div class="stat"><b>${cs.length}</b><span>datos corregidos</span></div>
+      <div class="stat"><b>${hogs.size}</b><span>hogares con cambios o visitas</span></div>
+      <div class="stat"><b>${integ.size}</b><span>integrantes corregidos</span></div>
+      <div class="stat"><b>${vs.length}</b><span>visitas registradas</span></div>
+      <div class="stat"><b>${geo}</b><span>georreferencias actualizadas</span></div>
+    </div>
+    ${camposOrd.length?`<div class="grupo-h">Datos corregidos por tipo</div><div class="barras">${camposOrd.map(([k,n])=>`<div><span>${esc(k)}</span><i style="width:${Math.max(4,n/max*100)}%"></i><b>${n}</b></div>`).join('')}</div>`:'<p class="note">No hay cambios en este periodo.</p>'}
+  </div>
+  ${cs.length?`<div class="card"><h2 class="tint-h">Detalle de cambios por hogar</h2>
+    ${Object.entries(porHog).map(([h,lista])=>`<div class="grupo-h">Hogar ${esc(h)} · ${esc(nombrePropio(titDe(h)||''))} <span class="est">DNI ${esc(lista[0].dniTit)}</span></div>
+    <div class="scroll"><table class="stack tint"><thead><tr><th>Fecha y hora</th><th>Integrante</th><th>Dato</th><th>Antes</th><th>Ahora</th></tr></thead><tbody>
+    ${lista.map(c=>`<tr><td>${fmtHora(c.fh)}</td><td>${esc(nombrePropio(c.integ))}</td><td>${esc(c.campo)}</td><td>${esc(c.antes)||'<span class="est">(vacío)</span>'}</td><td><b>${esc(c.nuevo)||'<span class="est">(vacío)</span>'}</b></td></tr>`).join('')}
+    </tbody></table></div>`).join('')}</div>`:''}
+  ${vs.length?`<div class="card"><h2 class="tint-h">Visitas</h2><div class="scroll"><table class="stack tint"><thead><tr><th>Fecha y hora</th><th>Hogar</th><th>Titular</th><th>Centro poblado</th><th>Coordenadas</th><th>Observación</th></tr></thead><tbody>
+    ${vs.map(v=>`<tr><td>${fmtHora(v.fh)}</td><td>${esc(v.hog)}</td><td>${esc(nombrePropio(v.tit))}</td><td>${esc(v.cp)}</td><td>${v.la&&v.lo?`<a href="${mapaUrl(numCoord(v.la),numCoord(v.lo))}" target="_blank" rel="noopener">${esc(v.la)}, ${esc(v.lo)}</a>`:'<span class="est">sin coordenadas</span>'}</td><td>${esc(v.obs)}</td></tr>`).join('')}
+    </tbody></table></div></div>`:''}`;
+}
+async function marcarCarga(btn){
+  const est=$('infMarcaEstado');
+  if(!mcp||fuente!=='gsheet'){est.innerHTML='<span class="late">Necesitas estar conectado a Google Sheets.</span>';return}
+  if(!confMarca){confMarca=true;btn.textContent='Sí, marcar ahora';est.innerHTML=`<span class="late">Desde este momento el resumen empezará de cero. Los cambios anteriores no se borran: los verás eligiendo la carga anterior. Presiona otra vez para confirmar.</span>`;return}
+  btn.disabled=true;est.textContent='Marcando…';ultimaCola=false;
+  try{
+    await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'CAMBIOS!A1',values:[[ahoraTxt(),'','','','','',MARCA,'',`${hogares.size} hogares, ${miembros.length} miembros`]]},{cache:false});
+    est.innerHTML=`<span class="ok">Listo.</span> Punto de partida marcado el ${fmtHora(new Date())} ${dondeTxt()}.`;
+    infDatos=null;await cargarInforme();
+  }catch(e){est.innerHTML='<span class="late">'+esc(msgError(e))+'</span>'}
+  finally{confMarca=false;btn.disabled=false;btn.textContent='Excel cargado'}
+}
+$('infCargar').addEventListener('click',cargarInforme);
+$('infPeriodo').addEventListener('change',mostrarInforme);
+$('infMarcar').addEventListener('click',e=>marcarCarga(e.currentTarget));
+$('infDescargar').addEventListener('click',()=>{
+  if(!infVista)return;const {f,cs,vs,camposOrd}=infVista;
+  const titDe=h=>{const H=hogares.get(h);return H?H.tit:''};
+  const wb=XLSX.utils.book_new();
+  const res=[['INFORME DE CAMBIOS – PADRÓN DE HOGARES'],['Periodo',f.etq],['Generado',fmtHora(new Date())],[],
+    ['Datos corregidos',cs.length],['Hogares con cambios o visitas',new Set(cs.map(c=>c.hog).concat(vs.map(v=>v.hog))).size],
+    ['Integrantes corregidos',new Set(cs.map(c=>c.hog+'|'+c.integ)).size],['Visitas registradas',vs.length],
+    ['Georreferencias actualizadas',cs.filter(c=>c.campo==='Latitud').length],[],['DATO CORREGIDO','CANTIDAD'],...camposOrd];
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(res),'Resumen');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','TITULAR','INTEGRANTE','DNI DEL INTEGRANTE','DATO','ANTES','AHORA'],
+    ...cs.map(c=>[fmtHora(c.fh),c.hog,c.dniTit,titDe(c.hog),c.integ,c.dni,c.campo,c.antes,c.nuevo])]),'Cambios');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','TITULAR','CENTRO POBLADO','LATITUD','LONGITUD','OBSERVACION'],
+    ...vs.map(v=>[fmtHora(v.fh),v.hog,v.dniTit,v.tit,v.cp,v.la,v.lo,v.obs])]),'Visitas');
+  guardar(wb,`informe_cambios_${iso(hoy())}.xlsx`,$('infDescargar'),'Descargar informe en Excel');
+});
+
+
+// ---------- documentos (Google Drive) ----------
+const GD='Google Drive',DOCS_RAIZ='1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-';
+let docRuta=[{id:DOCS_RAIZ,nombre:'Documentos'}],docArchivos=[],docCargando=false,docUlt=0,docOffline=null,docLocales=new Map();
+const TIPOS_DOC=[['folder','CARP','#8a6d00'],['pdf','PDF','#c0392b'],['wordprocessing','DOC','#2b579a'],['msword','DOC','#2b579a'],['google-apps.document','DOC','#4285f4'],
+  ['spreadsheet','XLS','#1e7145'],['ms-excel','XLS','#1e7145'],['presentation','PPT','#c55a11'],['powerpoint','PPT','#c55a11'],['image/','IMG','#6d2f7b'],['video/','VID','#444'],['audio/','AUD','#444']];
+const tipoDoc=m=>{for(const [k,l,c] of TIPOS_DOC)if(String(m).includes(k))return {l,c};return {l:'ARCH',c:'#5f6965'}};
+async function cargarDocs(forzar){
+  if(docCargando)return;
+  if(!forzar&&Date.now()-docUlt<60000&&docArchivos.length){pintarDocs();return}
+  const info=$('docInfo');
+  if(!mcp){info.innerHTML='<span class="late">Conéctate con Google para ver los documentos.</span>';return}
+  docCargando=true;$('docActualizar').disabled=true;$('docActualizar').textContent='Cargando…';
+  const actual=docRuta[docRuta.length-1];
+  try{
+    let todos=[],tok=null,vueltas=0;
+    do{
+      const r=await mcp.callTool(GD,'search_files',{query:`parentId = '${actual.id}' and trashed = false`,orderBy:'modifiedTime desc',pageSize:100,excludeContentSnippets:true,...(tok?{pageToken:tok}:{})},{cache:false});
+      const p=r.payload||{};todos=todos.concat(p.files||[]);tok=p.nextPageToken||null;vueltas++;docOffline=r.offline?r.guardado:null;
+    }while(tok&&vueltas<5);
+    docArchivos=todos;docUlt=Date.now();
+    info.innerHTML=docOffline?`<span class="late">Sin señal:</span> lista guardada el ${fmtHora(new Date(docOffline))}. Solo se pueden abrir los documentos guardados en el celular.`:`Actualizado: ${fmtHora(new Date())}. Lo que subas a la carpeta aparece aquí al presionar «Actualizar» o al volver a esta pestaña.`;
+    pintarDocs();
+  }catch(e){
+    const c=e&&e.code;
+    info.innerHTML='<span class="late">'+esc(
+      c==='offline'?(e.message||'Sin señal.'):
+      c==='needs_reauth'?'Tu sesión de Google venció. Presiona «Conectar con Google» arriba.':
+      c==='server_not_connected'?'No has iniciado sesión con Google. Presiona «Conectar con Google» arriba.':
+      c==='approval_required'?'Hace falta tu permiso para usar Google Drive: presiona «Actualizar» y acepta.':
+      c==='not_in_manifest'?'Rechazaste el acceso a Google Drive para esta página.':
+      c==='tool_error'?'Google Drive respondió con un error: '+(e.message||''):
+      'No se pudo leer la carpeta'+(e&&e.message?': '+e.message:'.'))+'</span>';
+  }finally{docCargando=false;$('docActualizar').disabled=false;$('docActualizar').textContent='Actualizar'}
+}
+async function pintarDocs(){
+  try{const ks=await DB.claves('archivos');docLocales=new Map();for(const k of ks){const a=await DB.get('archivos',k);docLocales.set(k,a&&a.modificado)}}catch(e){}
+  $('docMigas').innerHTML=docRuta.map((r,i)=>i<docRuta.length-1?`<button data-miga="${i}">${esc(r.nombre)}</button><span class="est">›</span>`:`<b>${esc(r.nombre)}</b>`).join('');
+  const q=norm($('docBuscar').value);
+  const lista=docArchivos.filter(f=>!q||norm(f.title).includes(q))
+    .sort((a,b)=>(String(b.mimeType).includes('folder')-String(a.mimeType).includes('folder'))||String(b.modifiedTime).localeCompare(String(a.modifiedTime)));
+  const hace3=Date.now()-3*86400000;
+  $('docLista').innerHTML=!docArchivos.length?'<p class="note">La carpeta está vacía. Sube tus documentos a la carpeta «documentos» de tu Google Drive y presiona «Actualizar».</p>'
+    :!lista.length?'<p class="note">Ningún documento coincide con la búsqueda.</p>'
+    :lista.map(f=>{const t=tipoDoc(f.mimeType),carp=t.l==='CARP',fm=f.modifiedTime?new Date(f.modifiedTime):null,url=/^https:\/\//.test(f.viewUrl||'')?f.viewUrl:'';
+      return `<div class="doc"><span class="ico" style="background:${t.c}">${t.l}</span>
+        <div><div class="nom">${esc(f.title)} ${fm&&+fm>hace3&&!carp?'<span class="tag nuevo">Nuevo</span>':''}</div><div class="est">${carp?'Carpeta':'Modificado: '+(fm?fmtHora(fm):'')}</div></div>
+        ${carp?`<button class="sm sec abrir" data-carpeta="${esc(f.id)}" data-nombre="${esc(f.title)}">Abrir</button>`:`<div class="doc-acc">
+          ${url&&!docOffline?`<a class="wa" style="background:var(--acc)" href="${esc(url)}" target="_blank" rel="noopener">Abrir</a>`:''}
+          ${docLocales.has(f.id)?`<button class="sm sec" data-local="${esc(f.id)}">Ver sin señal</button>${docLocales.get(f.id)!==f.modifiedTime&&!docOffline?`<button class="sm sec" data-bajar="${esc(f.id)}">Actualizar copia</button>`:''}<button class="sm sec" data-quitar="${esc(f.id)}" title="Quitar del celular">Quitar</button>`
+            :(!docOffline?`<button class="sm sec" data-bajar="${esc(f.id)}">Guardar en el celular</button>`:'<span class="est">No guardado</span>')}</div>`}</div>`}).join('');
+}
+$('docActualizar').addEventListener('click',()=>cargarDocs(true));
+$('docBuscar').addEventListener('input',pintarDocs);
+$('docLista').addEventListener('click',async e=>{
+  const bl=e.target.closest('[data-local]');if(bl){abrirDocLocal(bl.dataset.local);return}
+  const bq=e.target.closest('[data-quitar]');if(bq){await DB.del('archivos',bq.dataset.quitar);aviso('Quitado del celular.');pintarDocs();return}
+  const bb=e.target.closest('[data-bajar]');if(bb){const f=docArchivos.find(x=>x.id===bb.dataset.bajar);if(!f)return;bb.disabled=true;bb.textContent='Guardando…';
+    try{await bajarDoc(f);aviso('Guardado en el celular: ya lo puedes ver sin señal.')}catch(er){aviso(er.code==='sin_token'?'Primero presiona «Conectar con Google».':(er.message||'No se pudo guardar.'))}
+    pintarDocs();return}
+  const b=e.target.closest('[data-carpeta]');if(!b)return;docRuta.push({id:b.dataset.carpeta,nombre:b.dataset.nombre});docArchivos=[];$('docBuscar').value='';cargarDocs(true)});
+$('docMigas').addEventListener('click',e=>{const b=e.target.closest('[data-miga]');if(!b)return;docRuta=docRuta.slice(0,+b.dataset.miga+1);docArchivos=[];$('docBuscar').value='';cargarDocs(true)});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!$('tab-docs').classList.contains('hidden'))cargarDocs(true)});
+
+// ---------- pestañas ----------
+function tab(n){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));for(const t of ['familias','agenda','informe','docs'])$('tab-'+t).classList.toggle('hidden',n!==t);if(n==='docs')cargarDocs();if(n==='informe'&&!infDatos&&mcp)cargarInforme()}
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
+
+// ---------- descargas ----------
+async function guardar(wb,nombre,btn,label){
+  if(dl){try{await dl.save({filename:nombre,data:XLSX.write(wb,{type:'array',bookType:'xlsx'})});btn.textContent='Descargado';return true}
+    catch(err){btn.textContent=err&&err.code==='declined'?'Descarga cancelada':'No se pudo descargar aquí';return false}
+    finally{setTimeout(()=>btn.textContent=label,2500)}}
+  XLSX.writeFile(wb,nombre);return true;
+}
+$('exportAgenda').addEventListener('click',()=>{
+  if(!eventosVista.length)return;
+  const ws=XLSX.utils.json_to_sheet(eventosVista.map(e=>({Fecha:fmt(e.fecha),'Tipo de fecha':e.real?'Cita real':'Estimada por edad',Distrito:e.m.H.dist,'Centro poblado':e.m.H.cp,
+    'DNI titular':e.m.H.dniTit,Titular:e.m.H.tit,Celular:e.m.H.tels[0]||'','Celular 2':e.m.H.tels[1]||'',Miembro:e.m.nombre,'DNI miembro':e.m.dni,Edad:edadTxt(e.m.fn,e.fecha),
+    Tipo:e.tipo,'Atención':e.nombre,Establecimiento:e.m.eess,Mensaje:mensaje(e)})));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Agenda');const[a,b]=rangoActual();
+  guardar(wb,`agenda_${iso(a)}_a_${iso(b)}.xlsx`,$('exportAgenda'),'Descargar agenda en Excel');
+});
+const COLS=['N°','DISTRITO','CENTRO POBLADO','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','DNI DEL MO','APELLIDOS Y NOMBRES DEL MO O MH','FECHA DE NACIMIENTO DEL MO O MH','AÑOS','MESES','DIAS','ESTABLECIMIENTO DE SALUD','INSTITUCION EDUCATIVA DEL MO','NIVEL','GRADO','SECCION','INDI_GESTANTE_MO','HISTORIA CLINICA','SIS','FECHA DE NACIMIENTO DEL LA TITULAR','CSE','NU_LATITUD_PGH','NU_LONGITUD_PGH','COMUNIDAD','CELULAR','WHATSAPP','CELULAR 2','CELULAR 3','TIPO (MO/MH)'];
+$('exportPadron').addEventListener('click',async()=>{
+  if(!regs.length)return;
+  const filas=[];let n=0;
+  for(const H of hogares.values())for(const o of [H.filaTit,...H.miembros].filter(Boolean)){
+    n++;const c=o.esTit?'':clasificar(o);
+    filas.push([n,H.dist,H.cp,H.hog,H.dniTit,H.tit,o.dni,o.nombre,o.fn||'',null,null,null,o.eess,o.ie,o.nivel,o.grado,o.sec,o.gest?1:'',o.hc,o.sis,H.fnTit||'',H.cse||'',o.lat??'',o.lon??'',H.com,
+      H.tels[0]||'',o.waOrig,H.tels[1]||'',H.tels[2]||'',o.esTit?'TITULAR':(c.c==='VER'?'VERIFICAR':c.c)]);
+  }
+  const ws=XLSX.utils.aoa_to_sheet([COLS,...filas],{cellDates:true});
+  filas.forEach((f,i)=>{const r=i+2;
+    for(const col of ['I','U','V']){const cell=ws[col+r];if(cell&&cell.t==='d')cell.z='dd/mm/yyyy'}
+    if(f[8]){ws['J'+r]={t:'n',f:`DATEDIF(I${r},TODAY(),"y")`};ws['K'+r]={t:'n',f:`DATEDIF(I${r},TODAY(),"ym")`};ws['L'+r]={t:'n',f:`DATEDIF(I${r},TODAY(),"md")`}}
+  });
+  ws['!cols']=COLS.map(h=>({wch:Math.min(Math.max(h.length,10),30)}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Padron');
+  if(await guardar(wb,`padron_actualizado_${iso(hoy())}.xlsx`,$('exportPadron'),'Descargar Excel')){dirty=false;$('dirty').textContent=''}
+});
+
+$('reglas').value=load('reglasJuntos_v2')||REGLAS_EJEMPLO;
+$('plantilla').value=load('plantillaJuntos')||PLANTILLA_EJEMPLO;
+aplicarReglas();
+}
+</script>
+</body>
+</html>

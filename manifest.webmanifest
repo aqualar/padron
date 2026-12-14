@@ -1,0 +1,17 @@
+{
+  "name": "Padrón de hogares – Juntos",
+  "short_name": "Padrón",
+  "description": "Familias, integrantes, calendario CRED y vacunas, visitas y documentos. Funciona sin internet.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f4ef",
+  "theme_color": "#0f6b5c",
+  "lang": "es-PE",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
