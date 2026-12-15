@@ -63,7 +63,7 @@
 <body>
 <header>
   <div class="hdr">
-    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet</p></div>
+    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet · <span id="verApp">versión 18</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -93,6 +93,15 @@
   .barra{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   .acciones{display:flex;gap:6px;flex-wrap:wrap}
   .ok{color:var(--acc);font-weight:600}
+  .panel-vis{margin-top:10px;padding:12px;border:1px solid #efe3b8;background:#fffbea;border-radius:10px}
+  .lista-alertas{display:grid;gap:4px;margin-top:8px}
+  .al-op{border-bottom:1px solid var(--line);padding:6px 0}
+  .al-chk{flex-direction:row!important;align-items:center;gap:8px;color:var(--ink)!important;font-size:14px!important;cursor:pointer}
+  .al-chk input{min-height:auto;width:20px;height:20px}
+  .al-det{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px;margin:6px 0 2px 28px}
+  @media(max-width:600px){.al-det{grid-template-columns:1fr;margin-left:0}}
+  .alertas-ab{margin-top:10px;padding:10px;border:1px solid #f0cdb9;background:var(--warn2);border-radius:10px}
+  .alerta-it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #f0d9cc;font-size:14px}
   .fotos{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
   .foto-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
   .foto-slot{display:flex;flex-direction:column;gap:6px}
@@ -373,6 +382,14 @@
       <label>Celular del hogar<select id="fiCel"><option value="">Todos</option><option value="con">Con celular</option><option value="sin">Sin celular</option></select></label>
       <label>Buscar nombre o DNI<input id="fiTexto" autocomplete="off"></label>
     </div>
+    <div class="grupo-h">Visita domiciliaria</div>
+    <div class="chips" id="fVisChips"></div>
+    <div class="fil-grid" style="margin-top:8px">
+      <label>Visita<select id="fiVis"><option value="">Todos</option><option value="si">Visitados alguna vez</option><option value="no">Nunca visitados</option><option value="u30">Visitados en los últimos 30 días</option><option value="n30">Sin visita en los últimos 30 días</option><option value="rango">Visitados entre las fechas</option><option value="norango">No visitados entre las fechas</option></select></label>
+      <label>Desde<input type="date" id="fiVisDesde"></label>
+      <label>Hasta<input type="date" id="fiVisHasta"></label>
+      <label>Alertas de la visita<select id="fiAlerta"></select></label>
+    </div>
     <div class="row" style="margin-top:12px"><button class="sec sm" id="fiLimpiar">Quitar todos los filtros</button></div>
   </div>
   <div class="card">
@@ -415,12 +432,18 @@
         <p class="note" id="infInfo">Lee las pestañas CAMBIOS y VISITAS de tu hoja. Solo incluye lo que se hizo desde esta aplicación.</p>
       </div>
       <div class="marca">
-        <b>¿Cargaste un padrón nuevo?</b>
+        <b>¿Pegaste el padrón a mano en la hoja?</b>
         <p class="note" style="margin:2px 0 8px">Marca el punto de partida: el resumen contará los cambios desde aquí.</p>
-        <button id="infMarcar">Excel cargado</button>
+        <button class="sec" id="infMarcar">Excel cargado</button>
         <p class="note" id="infMarcaEstado" aria-live="polite"></p>
       </div>
     </div>
+  </div>
+  <div class="card" style="border-color:var(--acc)">
+    <h2 class="tint-h">Actualizar padrón (recomendado)</h2>
+    <p class="note" style="margin-top:-4px">Carga el Excel del padrón nuevo. La aplicación lo une con tu padrón actual por <b>código de hogar y DNI</b>, <b>conserva tu trabajo de campo</b> y te muestra las diferencias <b>antes de guardar</b>. Hace una copia de respaldo y marca «Excel cargado» sola.</p>
+    <label>Excel del padrón nuevo<input type="file" id="actArchivo" accept=".xlsx,.xls,.csv"></label>
+    <div id="actCuerpo" style="margin-top:10px"></div>
   </div>
   <div id="infCuerpo"></div>
 </section>
@@ -569,7 +592,7 @@ $('file').addEventListener('change',e=>{
 });
 
 function procesar(hojasData){
-  regs=[];hogares=new Map();if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
+  regs=[];hogares=new Map();if(typeof recodProm!=='undefined')recodProm=null;if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;if(typeof visAlCargadas!=='undefined')visAlCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
   for(const {name,rows} of hojasData){
     const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));
     if(hi<0)continue;hojas++;
@@ -678,15 +701,29 @@ function listaCSE(){
 }
 // ---------- notificación de CSE ----------
 let notifCSE=new Map(),notifCargadas=false,notifCargando=false,ocultarNotif=false;
+let _ixT=null,_ixTsrc=null,_ixTn=-1,recodHog=new Map(),recodProm=null;
+const CAMPO_RECOD='CÓDIGO DE HOGAR (ACTUALIZACIÓN)';
+function cargarRecod(){
+  if(recodProm)return recodProm;
+  recodProm=(async()=>{try{if(!mcp||fuente!=='gsheet')return;
+    const r=await mcp.callTool(GS,'get_values',{spreadsheetId:idDe($('gsId').value),range:'CAMBIOS!A1:I20000'});
+    for(const row of ((r.payload&&r.payload.values)||[]).slice(1))if(row&&txt(row[6])===CAMPO_RECOD&&txt(row[7])&&txt(row[8]))recodHog.set(txt(row[7]),txt(row[8]));
+  }catch(e){recodProm=null}})();
+  return recodProm;
+}
+function hogDe(c,d){c=txt(c);if(hogares.has(c))return c;
+  {let x=c,n=0;while(recodHog.has(x)&&n++<10)x=recodHog.get(x);if(x!==c&&hogares.has(x))return x}
+  if(_ixTsrc!==hogares||_ixTn!==hogares.size){_ixT=new Map();for(const H of hogares.values()){const k=dniTxt(H.dniTit);if(k)_ixT.set(k,H.hog)}_ixTsrc=hogares;_ixTn=hogares.size}
+  const k=dniTxt(d);return (k&&_ixT.get(k))||c}
 const claveNotif=H=>H.hog+'|'+fmt(H.cse);
 const notifDe=H=>H.cse?notifCSE.get(claveNotif(H)):null;
-async function cargarNotifs(){
+async function cargarNotifs(){await cargarRecod();
   if(!mcp||fuente!=='gsheet')return;
   try{
     const r=await mcp.callTool(GS,'get_values',{spreadsheetId:idDe($('gsId').value),range:'NOTIFICACIONES_CSE!A1:I20000'},{cache:false});
     const v=(r.payload&&r.payload.values)||[];notifCSE=new Map();
     for(const row of v.slice(1)){if(!row||!row[1])continue;const f=parseFecha(String(row[5]||'').replace(/^'/,''),true);if(!f)continue;
-      const k=txt(row[1])+'|'+fmt(f);
+      const k=hogDe(row[1],row[2])+'|'+fmt(f);
       if(txt(row[8]).toUpperCase()==='ANULADO')notifCSE.delete(k);else notifCSE.set(k,{fh:fechaHora(row[0]),medio:txt(row[7])})}
     notifCargadas=true;
   }catch(e){notifCargadas=true}
@@ -722,6 +759,7 @@ function ficha(H){
   if(editando&&editando.hog!==H.hog)editando=null;
   if(editTit&&editTit!==H.hog)editTit=null;
   if(visita&&visita!==H.hog)visita=null;
+  if(visitaAbierta&&visitaAbierta.hog!==H.hog)visitaAbierta=null;
   if(agregando&&agregando!==H.hog)agregando=null;
   $('res').innerHTML='';$('ficha').dataset.hog=H.hog;
   const eT=edad(H.fnTit),cl=H.miembros.map(clasificar);
@@ -953,7 +991,7 @@ $('ficha').addEventListener('click',e=>{
   if(b.id==='agrAbrir'){agregando=H.hog;editando=null;ficha(H);const f=$('ficha').querySelector('.form-agr input');if(f)f.focus();return}
   if(b.id==='agrCancelar'){agregando=null;ficha(H);return}
   if(b.id==='agrGuardar'){guardarNuevo(H,b);return}
-  if(b.id==='visAbrir'){visita=H.hog;H.avisoVis='';ficha(H);return}
+  if(b.id==='visAbrir'){visita=H.hog;visitaAbierta=null;H.avisoVis='';ficha(H);return}
   if(b.id==='visCancelar'){visita=null;ficha(H);return}
   if(b.id==='visGPS'){usarGPS();return}
   if(b.id==='visGuardar'){guardarVisita(H,b);return}
@@ -1070,13 +1108,13 @@ const idNino=m=>m.dni||('SINDNI-'+(m.H?m.H.hog:m.hog)+'-'+norm(m.nombre));
 let atenc=new Map(),atencCargadas=false,atencCargando=false;
 const datosNino=m=>{const k=idNino(m);if(!atenc.has(k))atenc.set(k,{rec:new Map(),rev:null});return atenc.get(k)};
 const recibido=(m,r)=>atencCargadas&&atenc.has(idNino(m))&&atenc.get(idNino(m)).rec.get(claveRegla(r));
-async function cargarAtenc(){
+async function cargarAtenc(){await cargarRecod();
   if(!mcp||fuente!=='gsheet'){atencCargadas=true;return}
   try{
     const r=await mcp.callTool(GS,'get_values',{spreadsheetId:idDe($('gsId').value),range:'ATENCIONES!A1:J50000'},{cache:false});
     const v=(r.payload&&r.payload.values)||[];atenc=new Map();
     for(const row of v.slice(1)){
-      if(!row||!row[3])continue;const id=String(row[3]).replace(/^'/,'');if(!atenc.has(id))atenc.set(id,{rec:new Map(),rev:null});const d=atenc.get(id);
+      if(!row||!row[3])continue;let id=String(row[3]).replace(/^'/,'');{const ho=txt(row[1]),pre='SINDNI-'+ho+'-';if(id.startsWith(pre)){const hn=hogDe(ho,row[2]);if(hn!==ho)id='SINDNI-'+hn+'-'+id.slice(pre.length)}}if(!atenc.has(id))atenc.set(id,{rec:new Map(),rev:null});const d=atenc.get(id);
       const acc=txt(row[9]).toUpperCase(),k=`${txt(row[5])}|${txt(row[6])}|${txt(row[7])}`;
       if(acc==='RECIBIDO')d.rec.set(k,{fecha:parseFecha(String(row[8]||'').replace(/^'/,''),true)});
       else if(acc==='ANULADO')d.rec.delete(k);
@@ -1272,25 +1310,6 @@ function parseCoords(t){
   const m=String(t).match(/(-?\d{1,3}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)/);
   if(!m)return null;return {la:numCoord(m[1]),lo:numCoord(m[2])};
 }
-function ubicHtml(H){
-  const c=coordsDe(H);
-  const actual=!c?'<span class="est">Sin georreferencia registrada.</span>'
-    :c.ok?`<b>${c.la.toFixed(6)}, ${c.lo.toFixed(6)}</b> · <a href="${mapaUrl(c.la,c.lo)}" target="_blank" rel="noopener">Ver en Google Maps</a> · <a href="${rutaUrl(c.la,c.lo)}" target="_blank" rel="noopener">Cómo llegar</a>`
-    :`<span class="late">Coordenadas no válidas en la hoja (${esc(c.o.lat)}, ${esc(c.o.lon)}).</span>`;
-  if(visita!==H.hog)return `<div class="ubic"><b>Domicilio</b><div style="margin-top:4px">${actual}</div>
-    <div class="row" style="margin-top:8px"><button class="sm" id="visAbrir">Registrar visita</button></div>
-    <p class="note" id="visAviso" aria-live="polite">${H.avisoVis||''}</p>${fotosHtml(H)}</div>`;
-  return `<div class="ubic"><b>Registrar visita al domicilio</b><div class="est" style="margin-top:2px">Ubicación actual: ${actual}</div>
-    <div class="row" style="margin-top:10px"><button class="sm sec" id="visGPS">Usar mi ubicación (GPS)</button></div>
-    <label style="margin-top:10px">Coordenadas (latitud, longitud)
-      <input id="visCoord" inputmode="decimal" placeholder="Ej.: -15.056300, -69.761200" autocomplete="off"></label>
-    <p class="note">Si el GPS no funciona: en Google Maps mantén el dedo sobre la casa, copia los números que aparecen arriba y pégalos aquí.</p>
-    <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);margin-top:6px"><input type="checkbox" id="visActualizar" checked style="min-height:auto"> Guardar estas coordenadas como georreferencia del hogar</label>
-    <label style="margin-top:8px">Observación de la visita
-      <textarea id="visObs" rows="2" style="min-height:60px;font:inherit"></textarea></label>
-    <div class="row" style="margin-top:10px"><button class="sm" id="visGuardar">Guardar visita</button><button class="sm sec" id="visCancelar">Cancelar</button></div>
-    <p class="note" id="visEstado" aria-live="polite"></p></div>`;
-}
 function usarGPS(){
   const est=$('visEstado');
   if(!navigator.geolocation){est.innerHTML='<span class="late">Este navegador no da acceso al GPS. Pega las coordenadas desde Google Maps.</span>';return}
@@ -1303,37 +1322,122 @@ function usarGPS(){
     },()=>{est.innerHTML='<span class="late">El GPS no está disponible aquí. Copia las coordenadas desde Google Maps y pégalas abajo.</span>'},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
   }catch(e){est.innerHTML='<span class="late">El GPS no está disponible aquí. Copia las coordenadas desde Google Maps y pégalas abajo.</span>'}
 }
-async function guardarVisita(H,btn){
-  const est=$('visEstado'),txtC=$('visCoord').value.trim(),obs=$('visObs').value.trim().replace(/\s+/g,' ');
-  let c=null;
-  if(txtC){c=parseCoords(txtC);
-    if(!c){est.innerHTML='<span class="late">No reconozco las coordenadas. Escríbelas así: -15.056300, -69.761200</span>';return}
-    if(!enPeru(c.la,c.lo)){est.innerHTML='<span class="late">Esas coordenadas quedan fuera del Perú. Revisa que la latitud vaya primero y que ambas tengan el signo menos.</span>';return}}
-  if(!c&&!obs){est.innerHTML='<span class="late">Escribe las coordenadas o una observación.</span>';return}
-  if(fuente!=='gsheet'){est.innerHTML='<span class="late">Para registrar visitas la aplicación debe estar conectada a Google Sheets.</span>';return}
-  const C=colsGS&&colsGS.C,id=idDe($('gsId').value),hoja=colsGS.hoja.replace(/'/g,"''");
-  const actualizar=c&&$('visActualizar').checked;
-  const o=H.filaTit||H.miembros[0];
-  if(actualizar&&(!C||C.lat<0||C.lon<0)){est.innerHTML='<span class="late">La hoja no tiene las columnas NU_LATITUD_PGH y NU_LONGITUD_PGH.</span>';return}
-  btn.disabled=true;est.textContent='Guardando…';ultimaCola=false;
+// ---------- visitas y alertas ----------
+const TIPOS_ALERTA=['Niño o niña sin DNI','Niño o niña que no asiste a la escuela','Controles CRED o vacunas atrasadas','Sospecha de anemia o desnutrición','Gestante sin control prenatal','Integrante ya no vive en el hogar','Nuevo integrante no registrado','Hogar cambió de domicilio','Vivienda en mal estado o en riesgo','Sin agua o sin luz','Persona con discapacidad sin atención','Adulto mayor en abandono','Posible violencia familiar (derivar a CEM o DEMUNA)','Otro problema'];
+let visitasHog=new Map(),visAlCargadas=false,visAlCargando=false,ultVisita=new Map(),alertasMap=new Map(),visitaAbierta=null;
+async function cargarVisAl(){await cargarRecod();
+  if(!mcp||fuente!=='gsheet'){visAlCargadas=true;return}
+  const id=idDe($('gsId').value);
   try{
-    if(actualizar){
-      const ant0=coordsDe(H),antLa=ant0&&ant0.o.lat!=null?String(ant0.o.lat):'',antLo=ant0&&ant0.o.lon!=null?String(ant0.o.lon):'';
-      await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C.lat)}${o.fila}`,values:[[c.la]]},{cache:false});
-      await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C.lon)}${o.fila}`,values:[[c.lo]]},{cache:false});
-      o.lat=c.la;o.lon=c.lo;
-      try{await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:'CAMBIOS!A1',values:[
-        [ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,H.tit+' (titular)',celdaGS(H.dniTit),'Latitud',antLa,String(c.la)],
-        [ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,H.tit+' (titular)',celdaGS(H.dniTit),'Longitud',antLo,String(c.lo)]]},{cache:false})}catch(e){}
-    }
-    await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:'VISITAS!A1',
-      values:[[ahoraTxt(),H.hog,celdaGS(H.dniTit),H.tit,H.cp||H.com,c?c.la:'',c?c.lo:'',obs]]},{cache:false});
-  }catch(e){
-    est.innerHTML='<span class="late">'+esc(msgError(e))+' Revisa la pestaña VISITAS antes de volver a guardar, para no duplicar la visita.</span>';btn.disabled=false;return;
+    const [rv,ra]=await Promise.all([
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'VISITAS!A1:I20000'},{cache:false}).catch(()=>({payload:{values:[]}})),
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ALERTAS!A1:K20000'},{cache:false}).catch(()=>({payload:{values:[]}}))]);
+    ultVisita=new Map();visitasHog=new Map();
+    for(const r of ((rv.payload&&rv.payload.values)||[]).slice(1)){if(!r||!r[1])continue;const f=fechaHora(r[0]),h=hogDe(r[1],r[2]);if(!f)continue;if(!visitasHog.has(h))visitasHog.set(h,[]);visitasHog.get(h).push(f);if(!ultVisita.has(h)||f>ultVisita.get(h))ultVisita.set(h,f)}
+    const porId=new Map();
+    for(const r of ((ra.payload&&ra.payload.values)||[]).slice(1)){if(!r||!r[2])continue;const id2=txt(r[2]),prev=porId.get(id2);
+      porId.set(id2,{id:id2,fh:prev?prev.fh:fechaHora(r[0]),visita:txt(r[1]),hog:hogDe(r[3],r[4]),integ:txt(r[6])||(prev&&prev.integ)||'',tipo:txt(r[7])||(prev&&prev.tipo)||'',detalle:txt(r[8])||(prev&&prev.detalle)||'',estado:txt(r[9]).toUpperCase(),resuelta:prev&&txt(r[9]).toUpperCase()==='RESUELTA'?fechaHora(r[0]):null})}
+    alertasMap=new Map();for(const a of porId.values()){if(!alertasMap.has(a.hog))alertasMap.set(a.hog,[]);alertasMap.get(a.hog).push(a)}
+  }catch(e){}
+  visAlCargadas=true;
+}
+const alertasDe=H=>alertasMap.get(H.hog)||[];
+function ubicHtml(H){
+  if(!visAlCargadas&&!visAlCargando&&fuente==='gsheet'){visAlCargando=true;cargarVisAl().finally(()=>{visAlCargando=false;const X=hogares.get($('ficha').dataset.hog);if(X)ficha(X)})}
+  const c=coordsDe(H);
+  const actual=!c?'<span class="est">Sin georreferencia registrada.</span>'
+    :c.ok?`<b>${c.la.toFixed(6)}, ${c.lo.toFixed(6)}</b> · <a href="${mapaUrl(c.la,c.lo)}" target="_blank" rel="noopener">Ver en Google Maps</a> · <a href="${rutaUrl(c.la,c.lo)}" target="_blank" rel="noopener">Cómo llegar</a>`
+    :`<span class="late">Coordenadas no válidas en la hoja (${esc(c.o.lat)}, ${esc(c.o.lon)}).</span>`;
+  const ult=ultVisita.get(H.hog),ab=alertasDe(H).filter(a=>a.estado==='ABIERTA').sort((a,b)=>(b.fh||0)-(a.fh||0));
+  let h=`<div class="ubic"><b>Domicilio</b><div style="margin-top:4px">${actual}</div>
+    <div class="est" style="margin-top:4px">${ult?`Última visita: <b>${fmtHora(ult)}</b>`:'Sin visitas registradas'}</div>
+    ${ab.length?`<div class="alertas-ab"><b class="late">⚠ ${ab.length} alerta${ab.length>1?'s':''} abierta${ab.length>1?'s':''}</b>
+      ${ab.map(a=>`<div class="alerta-it"><div><b>${esc(a.tipo)}</b>${a.integ?` · ${esc(nombrePropio(a.integ))}`:''}${a.detalle?`<br><span class="est">${esc(a.detalle)}</span>`:''}<br><span class="est">Desde ${a.fh?fmtHora(a.fh):''}</span></div><button class="sm sec" data-resolver="${esc(a.id)}">Resuelta</button></div>`).join('')}</div>`:''}`;
+  if(visita===H.hog){
+    h+=`<div class="panel-vis"><b>Marcar georreferencia</b>
+    <div class="row" style="margin-top:10px"><button class="sm sec" id="visGPS">Usar mi ubicación (GPS)</button></div>
+    <label style="margin-top:10px">Coordenadas (latitud, longitud)
+      <input id="visCoord" inputmode="decimal" placeholder="Ej.: -15.056300, -69.761200" autocomplete="off"></label>
+    <p class="note">Si el GPS no funciona: en Google Maps mantén el dedo sobre la casa, copia los números que aparecen arriba y pégalos aquí.</p>
+    <div class="row" style="margin-top:10px"><button class="sm" id="visGuardar">Guardar georreferencia</button><button class="sm sec" id="visCancelar">Cancelar</button></div>
+    <p class="note" id="visEstado" aria-live="polite"></p></div>`;
+  }else if(visitaAbierta&&visitaAbierta.hog===H.hog){
+    const integ=[H.tit+' (titular)',...H.miembros.map(m=>m.nombre)];
+    h+=`<div class="panel-vis"><b class="ok">✓ Visita registrada el ${fmtHora(visitaAbierta.fh)}</b>
+    <p class="note" style="margin-top:2px">¿Encontraste algún problema? Marca las alertas, elige a quién se refiere si aplica y agrega un detalle. Si todo está bien, presiona «Terminar sin alertas».</p>
+    <div class="lista-alertas">${TIPOS_ALERTA.map((t,i)=>`<div class="al-op"><label class="al-chk"><input type="checkbox" data-al="${i}"> ${esc(t)}</label>
+      <div class="al-det hidden" data-al-det="${i}"><select data-al-int="${i}"><option value="">Todo el hogar</option>${integ.map(n=>`<option value="${esc(n)}">${esc(nombrePropio(n))}</option>`).join('')}</select>
+      <input data-al-txt="${i}" placeholder="Detalle (opcional)"></div></div>`).join('')}</div>
+    <label style="margin-top:10px">Observación general de la visita (opcional)<textarea id="visObsGen" rows="2" style="min-height:60px;font:inherit"></textarea></label>
+    <div class="row" style="margin-top:10px"><button class="sm" id="alGuardar">Guardar alertas y terminar</button><button class="sm sec" id="alSin">Terminar sin alertas</button></div>
+    <p class="note" id="alEstado" aria-live="polite"></p></div>`;
+  }else{
+    h+=`<div class="row" style="margin-top:10px"><button class="sm" id="visReg">Registrar visita</button><button class="sm sec" id="visAbrir">Marcar georreferencia</button></div>`;
   }
-  visita=null;
-  H.avisoVis=`<span class="ok">Visita registrada ${dondeTxt()}</span>`+(actualizar?' y georreferencia del hogar actualizada.':'.');
+  return h+`<p class="note" id="visAviso" aria-live="polite">${H.avisoVis||''}</p>${fotosHtml(H)}</div>`;
+}
+async function registrarVisita(H,btn){
+  if(!mcp||fuente!=='gsheet'){H.avisoVis='<span class="late">Para registrar visitas la aplicación debe estar conectada a Google Sheets.</span>';return ficha(H)}
+  btn.disabled=true;if(typeof ultimaCola!=='undefined')ultimaCola=false;
+  const fh=new Date(),vid='V'+iso(fh).replace(/-/g,'')+String(fh.getHours()).padStart(2,'0')+String(fh.getMinutes()).padStart(2,'0')+String(fh.getSeconds()).padStart(2,'0')+'-'+H.hog;
+  try{await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'VISITAS!A1',values:[[ahoraTxt(),H.hog,celdaGS(H.dniTit),H.tit,H.cp||H.com,'','','',vid]]},{cache:false})}
+  catch(e){H.avisoVis='<span class="late">'+esc(msgError(e))+'</span>';btn.disabled=false;return ficha(H)}
+  ultVisita.set(H.hog,fh);if(!visitasHog.has(H.hog))visitasHog.set(H.hog,[]);visitasHog.get(H.hog).push(fh);visitaAbierta={hog:H.hog,id:vid,fh};visita=null;
+  H.avisoVis=typeof dondeTxt==='function'&&ultimaCola?'<span class="est">Sin señal: la visita quedó guardada en el celular.</span>':'';ficha(H);
+}
+async function guardarAlertas(H,btn,sin){
+  const est=$('alEstado'),va=visitaAbierta;if(!va)return;
+  const marcadas=sin?[]:[...document.querySelectorAll('[data-al]:checked')].map(c=>{const i=c.dataset.al;return {tipo:TIPOS_ALERTA[+i],integ:document.querySelector(`[data-al-int="${i}"]`).value,detalle:document.querySelector(`[data-al-txt="${i}"]`).value.trim().replace(/\s+/g,' ')}});
+  const obs=sin?'':($('visObsGen')?$('visObsGen').value.trim().replace(/\s+/g,' '):'');
+  if(!sin&&!marcadas.length&&!obs){est.innerHTML='<span class="late">Marca al menos una alerta, escribe una observación o presiona «Terminar sin alertas».</span>';return}
+  if(marcadas.some(m=>m.tipo==='Otro problema'&&!m.detalle)){est.innerHTML='<span class="late">En «Otro problema» escribe el detalle.</span>';return}
+  const filas=marcadas.map((m,i)=>[ahoraTxt(),va.id,`A${Date.now()}${i}`,H.hog,celdaGS(H.dniTit),H.tit,m.integ,m.tipo,m.detalle,'ABIERTA',H.cp||H.com]);
+  if(obs)filas.push([ahoraTxt(),va.id,`N${Date.now()}`,H.hog,celdaGS(H.dniTit),H.tit,'','Observación de la visita',obs,'NOTA',H.cp||H.com]);
+  if(filas.length){
+    btn.disabled=true;if(typeof ultimaCola!=='undefined')ultimaCola=false;
+    try{await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'ALERTAS!A1',values:filas},{cache:false})}
+    catch(e){est.innerHTML='<span class="late">'+esc(msgError(e))+'</span>';btn.disabled=false;return}
+    for(const f of filas){if(!alertasMap.has(H.hog))alertasMap.set(H.hog,[]);alertasMap.get(H.hog).push({id:f[2],fh:new Date(),visita:va.id,hog:H.hog,integ:f[6],tipo:f[7],detalle:f[8],estado:f[9]})}
+  }
+  visitaAbierta=null;
+  const d=typeof dondeTxt==='function'?' '+dondeTxt():'';
+  H.avisoVis=`<span class="ok">Visita del ${fmtHora(va.fh)} terminada${d}.</span> `+(marcadas.length?`${marcadas.length} alerta${marcadas.length>1?'s':''} registrada${marcadas.length>1?'s':''}.`:'Sin alertas.');
   ficha(H);
+}
+async function resolverAlerta(H,aid,btn){
+  const a=alertasDe(H).find(x=>x.id===aid);if(!a)return;btn.disabled=true;
+  try{await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'ALERTAS!A1',values:[[ahoraTxt(),a.visita,a.id,H.hog,celdaGS(H.dniTit),H.tit,a.integ,a.tipo,a.detalle,'RESUELTA',H.cp||H.com]]},{cache:false})}
+  catch(e){btn.disabled=false;H.avisoVis='<span class="late">'+esc(msgError(e))+'</span>';return ficha(H)}
+  a.estado='RESUELTA';H.avisoVis=`<span class="ok">Alerta «${esc(a.tipo)}» marcada como resuelta.</span>`;ficha(H);
+}
+document.addEventListener('change',e=>{const c=e.target.closest('[data-al]');if(c){const d=document.querySelector(`[data-al-det="${c.dataset.al}"]`);if(d)d.classList.toggle('hidden',!c.checked)}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#visReg,#alGuardar,#alSin,[data-resolver]');if(!b)return;
+  const H=hogares.get($('ficha').dataset.hog);if(!H)return;
+  if(b.id==='visReg')registrarVisita(H,b);
+  else if(b.id==='alGuardar')guardarAlertas(H,b,false);
+  else if(b.id==='alSin')guardarAlertas(H,b,true);
+  else resolverAlerta(H,b.dataset.resolver,b);
+});
+async function guardarVisita(H,btn){ // ahora: guardar georreferencia
+  const est=$('visEstado'),txtC=$('visCoord').value.trim();
+  const c=parseCoords(txtC);
+  if(!c){est.innerHTML='<span class="late">Escribe las coordenadas así: -15.056300, -69.761200</span>';return}
+  if(!enPeru(c.la,c.lo)){est.innerHTML='<span class="late">Esas coordenadas quedan fuera del Perú. Revisa que la latitud vaya primero y que ambas tengan el signo menos.</span>';return}
+  if(fuente!=='gsheet'){est.innerHTML='<span class="late">Para guardar la georreferencia la aplicación debe estar conectada a Google Sheets.</span>';return}
+  const C=colsGS&&colsGS.C,id=idDe($('gsId').value),hoja=colsGS.hoja.replace(/'/g,"''"),o=H.filaTit||H.miembros[0];
+  if(!C||C.lat<0||C.lon<0){est.innerHTML='<span class="late">La hoja no tiene las columnas NU_LATITUD_PGH y NU_LONGITUD_PGH.</span>';return}
+  btn.disabled=true;est.textContent='Guardando…';if(typeof ultimaCola!=='undefined')ultimaCola=false;
+  const ant0=coordsDe(H),antLa=ant0&&ant0.o.lat!=null?String(ant0.o.lat):'',antLo=ant0&&ant0.o.lon!=null?String(ant0.o.lon):'';
+  try{
+    await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C.lat)}${o.fila}`,values:[[c.la]]},{cache:false});
+    await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`'${hoja}'!${colLetra(C.lon)}${o.fila}`,values:[[c.lo]]},{cache:false});
+  }catch(e){est.innerHTML='<span class="late">'+esc(msgError(e))+'</span>';btn.disabled=false;return}
+  o.lat=c.la;o.lon=c.lo;
+  try{await mcp.callTool(GS,'append_values',{spreadsheetId:id,range:'CAMBIOS!A1',values:[
+    [ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,H.tit+' (titular)',celdaGS(H.dniTit),'Latitud',antLa,String(c.la)],
+    [ahoraTxt(),H.hog,celdaGS(H.dniTit),o.fila,H.tit+' (titular)',celdaGS(H.dniTit),'Longitud',antLo,String(c.lo)]]},{cache:false})}catch(e){}
+  visita=null;H.avisoVis=`<span class="ok">Georreferencia guardada${typeof dondeTxt==='function'?' '+dondeTxt():''}.</span>`;ficha(H);
 }
 
 // ======================================================================
@@ -1452,6 +1556,10 @@ const GAPI={
           return {payload:{values:c.values},offline:true,guardado:c.t};
         }
       }
+      if(tool==='update_spreadsheet'){const r=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(input.spreadsheetId)}:batchUpdate`,{method:'POST',body:JSON.stringify({requests:input.requests})});return {payload:await r.json()}}
+      if(tool==='batch_clear_values'){const r=await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(input.spreadsheetId)}/values:batchClear`,{method:'POST',body:JSON.stringify({ranges:input.ranges})});
+        for(const rg of input.ranges){const k=claveHoja(input.spreadsheetId,hojaDeRango(rg));const c=await DB.get('kv',k);if(c){const m=String(rg).split('!').pop().match(/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/);if(m){const c0=colNum(m[1]),c1=colNum(m[3]);for(let rr=+m[2]-1;rr<Math.min(+m[4],c.values.length);rr++){const row=c.values[rr];if(row)for(let j=c0;j<=c1&&j<row.length;j++)row[j]=''}await DB.put('kv',c,k)}}}
+        return {payload:await r.json()}}
       if(tool==='update_values'||tool==='append_values'){
         const pend=await contarCola();
         if(!pend&&navigator.onLine&&tokenValido()){
@@ -1515,7 +1623,15 @@ async function iniciarApp(){
   window.addEventListener('online',()=>{pintarEstado();aviso('Volvió la señal.');enviarPendientes(false)});
   window.addEventListener('offline',()=>{pintarEstado();aviso('Sin señal: puedes seguir trabajando, los cambios se guardan en el celular.')});
   setInterval(pintarEstado,30000);
-  if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator&&window.isSecureContext){
+    let recargando=false,habia=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!habia){habia=true;return}if(recargando)return;recargando=true;aviso('Se instaló una versión nueva de la app. Recargando…');setTimeout(()=>location.reload(),800)});
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+      const revisar=()=>{if(navigator.onLine)reg.update().catch(()=>{})};
+      revisar();setInterval(revisar,30*60*1000);
+      document.addEventListener('visibilitychange',()=>{if(!document.hidden)revisar()});
+    }).catch(()=>{});
+  }
   await pintarEstado();
   cargarGS();
 }
@@ -1555,7 +1671,8 @@ async function cargarGS(){
     const falt=colsGS&&['cel2','cel3'].filter(k=>colsGS.C[k]<0);
     if(!r.offline){ // deja listo en el celular lo necesario para trabajar sin señal
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I20000'}).catch(()=>{});
-      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'VISITAS!A1:H20000'}).catch(()=>{});
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'VISITAS!A1:I20000'}).catch(()=>{});
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ALERTAS!A1:K20000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'NOTIFICACIONES_CSE!A1:I20000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'REUNIONES!A1:I5000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ASISTENCIA!A1:I100000'}).catch(()=>{});
@@ -1686,7 +1803,8 @@ async function cargarInforme(){
     const cambios=[],marcas=[];
     vc.slice(1).forEach((r,i)=>{if(!r||!r.length)return;const o={i,fh:fechaHora(r[0]),hog:txt(r[1]),dniTit:dniTxt(r[2]),fila:txt(r[3]),integ:txt(r[4]),dni:dniTxt(r[5]),campo:txt(r[6]),antes:txt(r[7]),nuevo:txt(r[8])};
       if(o.campo===MARCA)marcas.push(o);else cambios.push(o)});
-    const visitas=vv.slice(1).filter(r=>r&&r.length).map((r,i)=>({i,fh:fechaHora(r[0]),hog:txt(r[1]),dniTit:dniTxt(r[2]),tit:txt(r[3]),cp:txt(r[4]),la:txt(r[5]),lo:txt(r[6]),obs:txt(r[7])}));
+    const visitas=vv.slice(1).filter(r=>r&&r.length).map((r,i)=>({i,fh:fechaHora(r[0]),hog:hogDe(r[1],r[2]),dniTit:dniTxt(r[2]),tit:txt(r[3]),cp:txt(r[4]),la:txt(r[5]),lo:txt(r[6]),obs:txt(r[7])}));
+    await cargarRecod();visitas.forEach(v=>{v.hog=hogDe(v.hog,v.dniTit)});
     infDatos={cambios,marcas,visitas};
     const sel=$('infPeriodo'),prev=sel.value;
     const ops=[];
@@ -1976,7 +2094,7 @@ document.addEventListener('click',e=>{
 // ---------- reuniones y asistencia ----------
 let reuniones=[],asist=new Map(),reuCargadas=false,reuVista={modo:'lista',id:null},reuFiltro={q:'',cp:'',sinMarcar:false};
 const EST_A='ASISTIÓ',EST_J='JUSTIFICÓ';
-async function cargarReu(){
+async function cargarReu(){await cargarRecod();
   const c=$('reuCuerpo');
   if(!mcp||fuente!=='gsheet'){c.innerHTML='<div class="card"><p class="note late">Para registrar reuniones, la aplicación debe estar conectada a Google Sheets.</p></div>';return}
   c.innerHTML='<div class="card"><p class="note">Cargando reuniones…</p></div>';
@@ -1986,7 +2104,7 @@ async function cargarReu(){
     reuniones=((r1.payload&&r1.payload.values)||[]).slice(1).filter(r=>r&&r[0]&&txt(r[8]).toUpperCase()!=='ANULADA').map(r=>({id:txt(r[0]),fecha:parseFecha(String(r[1]||'').replace(/^'/,''),true),hora:txt(r[2]),titulo:txt(r[3]),lugar:txt(r[4]),dists:txt(r[5])?txt(r[5]).split('|').map(x=>x.trim()).filter(Boolean):[],cp:txt(r[6])}));
     asist=new Map();
     for(const r of ((r2.payload&&r2.payload.values)||[]).slice(1)){if(!r||!r[1]||!r[2])continue;const k=txt(r[1]);if(!asist.has(k))asist.set(k,new Map());const e=txt(r[7]).toUpperCase();
-      if(e===EST_A||e===EST_J)asist.get(k).set(txt(r[2]),e);else asist.get(k).delete(txt(r[2]))}
+      const hh=hogDe(r[2],r[3]);if(e===EST_A||e===EST_J)asist.get(k).set(hh,e);else asist.get(k).delete(hh)}
     reuCargadas=true;pintarReu();
   }catch(e){c.innerHTML=`<div class="card"><p class="note late">${esc(msgError(e))}${e&&e.code==='tool_error'?' Revisa que existan las pestañas REUNIONES y ASISTENCIA.':''}</p></div>`}
 }
@@ -2112,12 +2230,12 @@ document.addEventListener('change',e=>{if(e.target.id==='aCp'){reuFiltro.cp=e.ta
 
 // ---------- fotos de la casa ----------
 let fotoFallo=new Set(),fotosMeta=new Map(),fotosFilas=1,fotosCargadas=false,fotosCargando=false,fotoImg=new Map(),fotoPidiendo=new Set();
-async function cargarFotosMeta(){
+async function cargarFotosMeta(){await cargarRecod();
   if(!mcp||fuente!=='gsheet'){fotosCargadas=true;return}
   try{
     const r=await mcp.callTool(GS,'get_values',{spreadsheetId:idDe($('gsId').value),range:'FOTOS!A1:F5000'},{cache:false});
     const v=(r.payload&&r.payload.values)||[];fotosMeta=new Map();fotosFilas=Math.max(1,v.length);
-    v.forEach((row,i)=>{if(i===0||!row||!row[1])return;const k=txt(row[1])+'|'+txt(row[3]);const acc=txt(row[5]).toUpperCase();
+    v.forEach((row,i)=>{if(i===0||!row||!row[1])return;const k=hogDe(row[1],row[2])+'|'+txt(row[3]);const acc=txt(row[5]).toUpperCase();
       if(acc==='GUARDADA')fotosMeta.set(k,{fila:i+1,fecha:fechaHora(row[0]),tam:txt(row[4])});else if(acc==='BORRADA')fotosMeta.delete(k)});
   }catch(e){}
   fotosCargadas=true;
@@ -2195,6 +2313,8 @@ function prepararFiltros(){
   const nv=$('fiNivel').value,prevG=$('fiGrado').value;
   $('fiGrado').innerHTML='<option value="">Todos</option>'+((GRADOS[nv]||[]).map(g=>`<option ${g===prevG?'selected':''}>${esc(g)}</option>`).join(''));
   $('fEdadChips').innerHTML=PRESETS.map((p,i)=>`<button class="chip ${i===filPreset?'on':''}" data-preset="${i}">${p[0]}</button>`).join('');
+  const pa=$('fiAlerta').value;$('fiAlerta').innerHTML='<option value="">Todos</option><option value="__ab">Con alguna alerta abierta</option><option value="__sin">Sin alertas abiertas</option>'+TIPOS_ALERTA.map(t=>`<option ${t===pa?'selected':''}>${esc(t)}</option>`).join('');if(pa&&!$('fiAlerta').value)$('fiAlerta').value=pa;
+  const pv=$('fiVis').value;$('fVisChips').innerHTML=[['si','Visitados'],['no','Nunca visitados'],['u30','Visitados últimos 30 días'],['n30','Sin visita en 30 días']].map(([v,t])=>`<button class="chip ${pv===v?'on':''}" data-visf="${v}">${t}</button>`).join('');
 }
 function filtrar(){
   const t=hoy(),v=id=>$(id).value;
@@ -2219,6 +2339,14 @@ function filtrar(){
     if(needCarnet){if(p.esTit||!p.fn||edad(p.fn).a>=12)return false;const dn=atenc.get(idNino(o));
       if(needCarnet==='norev'&&dn&&dn.rev)return false;if(needCarnet==='rev'&&!(dn&&dn.rev))return false;
       if(needCarnet==='faltan'&&!eventosNino(o).some(x=>x.est==='falta'))return false}
+    const vs=v('fiVis');if(vs){const lst=visitasHog.get(H.hog)||[],hace30=addDays(t,-30),vd=parseFecha(v('fiVisDesde')),vh=parseFecha(v('fiVisHasta'));
+      const enRango=lst.some(f=>(!vd||f>=vd)&&(!vh||f<addDays(vh,1)));
+      if(vs==='si'&&!lst.length)return false;if(vs==='no'&&lst.length)return false;
+      if(vs==='u30'&&!lst.some(f=>f>=hace30))return false;if(vs==='n30'&&lst.some(f=>f>=hace30))return false;
+      if(vs==='rango'&&!enRango)return false;if(vs==='norango'&&enRango)return false}
+    const al=v('fiAlerta');if(al){const ab=alertasDe(H).filter(a=>a.estado==='ABIERTA');
+      if(al==='__ab'){if(!ab.length)return false}else if(al==='__sin'){if(ab.length)return false}
+      else{const x=ab.filter(a=>a.tipo===al);if(!x.length)return false;if(!p.esTit&&x.every(a=>a.integ)&&!x.some(a=>norm(a.integ)===norm(p.nombre)))return false}}
     const cel=v('fiCel');if(cel==='con'&&!H.tels[0])return false;if(cel==='sin'&&H.tels[0])return false;
     if(q&&!(norm(p.nombre).includes(q)||(qd.length>=4&&String(p.dni).includes(qd))||norm(H.tit).includes(q)))return false;
     return true;
@@ -2228,6 +2356,7 @@ let filUlt=[];
 function pintarFiltro(){
   if(!hogares.size){$('fiN').textContent='0';$('fiNh').textContent='Carga el padrón primero.';return}
   if($('fiCarnet').value&&!atencCargadas&&!atencCargando&&fuente==='gsheet'){atencCargando=true;cargarAtenc().finally(()=>{atencCargando=false;pintarFiltro()})}
+  if(!visAlCargadas&&!visAlCargando&&fuente==='gsheet'){visAlCargando=true;cargarVisAl().finally(()=>{visAlCargando=false;pintarFiltro()})}
   filUlt=filtrar();const hs=new Set(filUlt.map(p=>p.H.hog));
   $('fiN').textContent=filUlt.length;$('fiNtxt').textContent=filUlt.length===1?'persona':'personas';
   $('fiNh').textContent=`de ${hs.size} hogar${hs.size===1?'':'es'}`;
@@ -2236,14 +2365,15 @@ function pintarFiltro(){
     <td><b class="nom-${p.tipo}">${esc(nombrePropio(p.nombre))}</b></td><td>${esc(p.dni)}</td><td style="white-space:nowrap">${e?`${e.a} a ${e.m} m`:''}</td>
     <td>${esc([mostrar(p.o.nivel,nivelNorm),mostrar(p.o.grado,x=>gradoNorm(x,nivelNorm(p.o.nivel)))].filter(Boolean).join(' · '))}</td>
     <td>${esc(p.o.ie||'')}</td>
-    <td>${p.esTit?'':esc(nombrePropio(p.H.tit))}<br><span class="est">Hogar ${esc(p.H.hog)}</span></td><td>${esc(p.H.cp||p.H.com)}</td><td>${p.H.tels[0]||''}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Nadie cumple estos filtros.</td></tr>';
+    <td>${p.esTit?'':esc(nombrePropio(p.H.tit))}<br><span class="est">Hogar ${esc(p.H.hog)}${ultVisita.get(p.H.hog)?' · visitado '+fmt(ultVisita.get(p.H.hog)):''}${alertasDe(p.H).some(a=>a.estado==='ABIERTA')?' · <b class="late">⚠ alerta</b>':''}</span></td><td>${esc(p.H.cp||p.H.com)}</td><td>${p.H.tels[0]||''}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Nadie cumple estos filtros.</td></tr>';
   $('fiMas').textContent=filUlt.length>200?`Se muestran las primeras 200. El Excel trae las ${filUlt.length}.`:'';
 }
 function resumenFiltros(){
   const parts=[];const v=id=>$(id).value,txtSel=id=>{const s=$(id);return s.options[s.selectedIndex]?s.options[s.selectedIndex].text:''};
   if(filPreset>=0)parts.push(PRESETS[filPreset][0]);else{if(v('fEdDesde')!==''||v('fEdHasta')!=='')parts.push(`edad ${v('fEdDesde')||0}–${v('fEdHasta')||'…'} ${v('fEdUnidad')==='m'?'meses':'años'}`)}
   if(v('fFnDesde')||v('fFnHasta'))parts.push(`nacidos ${v('fFnDesde')||'…'} a ${v('fFnHasta')||'…'}`);
-  for(const id of ['fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel'])if(v(id))parts.push(txtSel(id));
+  for(const id of ['fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiVis','fiAlerta'])if(v(id))parts.push(txtSel(id));
+  if((v('fiVis')==='rango'||v('fiVis')==='norango')&&(v('fiVisDesde')||v('fiVisHasta')))parts.push(`visitas del ${v('fiVisDesde')||'…'} al ${v('fiVisHasta')||'…'}`);
   if(v('fiTexto'))parts.push('texto: '+v('fiTexto'));
   return parts.join(' · ')||'Sin filtros (todo el padrón)';
 }
@@ -2252,18 +2382,18 @@ function descargarFiltro(btn){
   const modo=$('fiModo').value,wb=XLSX.utils.book_new();
   const info=[['FILTROS APLICADOS',resumenFiltros()],['GENERADO',fmtHora(new Date())],['RESULTADO',`${filUlt.length} personas de ${new Set(filUlt.map(p=>p.H.hog)).size} hogares`]];
   if(modo==='int'){
-    const cab=['N°','DISTRITO','CENTRO POBLADO','COMUNIDAD','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','TIPO','DNI','APELLIDOS Y NOMBRES','FECHA DE NACIMIENTO','AÑOS','MESES','DIAS','ESTABLECIMIENTO DE SALUD','HISTORIA CLINICA','SIS','INSTITUCION EDUCATIVA','NIVEL','GRADO','SECCION','GESTANTE','FECHA PROBABLE DE PARTO','CSE VIGENTE HASTA','CELULAR','CELULAR 2','CELULAR 3','ATENCIONES QUE FALTAN'];
+    const cab=['N°','DISTRITO','CENTRO POBLADO','COMUNIDAD','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','TIPO','DNI','APELLIDOS Y NOMBRES','FECHA DE NACIMIENTO','AÑOS','MESES','DIAS','ESTABLECIMIENTO DE SALUD','HISTORIA CLINICA','SIS','INSTITUCION EDUCATIVA','NIVEL','GRADO','SECCION','GESTANTE','FECHA PROBABLE DE PARTO','CSE VIGENTE HASTA','CELULAR','CELULAR 2','CELULAR 3','ATENCIONES QUE FALTAN','ÚLTIMA VISITA','N° DE VISITAS','ALERTAS ABIERTAS DEL HOGAR'];
     const filas=filUlt.map((p,i)=>{const o=p.o,e=edad(p.fn),f=!p.esTit&&p.fn&&atencCargadas&&edad(p.fn).a<12?eventosNino(o).filter(x=>x.est==='falta').map(x=>x.nombre).join(', '):'';
       return [i+1,p.H.dist,p.H.cp,p.H.com,p.H.hog,p.H.dniTit,p.H.tit,p.tipo==='TIT'?'TITULAR':p.tipo==='VER'?'VERIFICAR':p.tipo,p.dni,p.nombre,p.fn||'',e?e.a:'',e?e.m:'',e?e.d:'',
-        o.eess||'',o.hc||'',o.sis||'',o.ie||'',mostrar(o.nivel,nivelNorm)||'',mostrar(o.grado,x=>gradoNorm(x,nivelNorm(o.nivel)))||'',mostrar(o.sec,secNorm)||'',!p.esTit&&o.gest?'SÍ':'',o.fpp||'',p.H.cse||'',p.H.tels[0]||'',p.H.tels[1]||'',p.H.tels[2]||'',f]});
+        o.eess||'',o.hc||'',o.sis||'',o.ie||'',mostrar(o.nivel,nivelNorm)||'',mostrar(o.grado,x=>gradoNorm(x,nivelNorm(o.nivel)))||'',mostrar(o.sec,secNorm)||'',!p.esTit&&o.gest?'SÍ':'',o.fpp||'',p.H.cse||'',p.H.tels[0]||'',p.H.tels[1]||'',p.H.tels[2]||'',f,ultVisita.get(p.H.hog)?fmtHora(ultVisita.get(p.H.hog)):'',(visitasHog.get(p.H.hog)||[]).length,alertasDe(p.H).filter(a=>a.estado==='ABIERTA').map(a=>a.tipo+(a.integ?' ('+nombrePropio(a.integ)+')':'')).join('; ')]});
     const ws=XLSX.utils.aoa_to_sheet([cab,...filas],{cellDates:true});
     filas.forEach((r,i)=>{for(const c of ['K','W','X']){const cell=ws[c+(i+2)];if(cell&&cell.t==='d')cell.z='dd/mm/yyyy'}});
     ws['!cols']=cab.map(h=>({wch:Math.min(Math.max(h.length,10),30)}));
     XLSX.utils.book_append_sheet(wb,ws,'Integrantes');
   }else{
     const porH=new Map();for(const p of filUlt){if(!porH.has(p.H.hog))porH.set(p.H.hog,{H:p.H,ps:[]});porH.get(p.H.hog).ps.push(p)}
-    const cab=['N°','DISTRITO','CENTRO POBLADO','COMUNIDAD','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','CELULAR','CELULAR 2','CELULAR 3','CSE VIGENTE HASTA','N° QUE CUMPLEN EL FILTRO','QUIÉNES CUMPLEN EL FILTRO','LATITUD','LONGITUD'];
-    const filas=[...porH.values()].map(({H,ps},i)=>{const c=coordsDe(H);return [i+1,H.dist,H.cp,H.com,H.hog,H.dniTit,H.tit,H.tels[0]||'',H.tels[1]||'',H.tels[2]||'',H.cse||'',ps.length,ps.map(p=>{const e=edad(p.fn);return nombrePropio(p.nombre)+(e?` (${e.a} a ${e.m} m)`:'')}).join('; '),c&&c.ok?c.la:'',c&&c.ok?c.lo:'']});
+    const cab=['N°','DISTRITO','CENTRO POBLADO','COMUNIDAD','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','CELULAR','CELULAR 2','CELULAR 3','CSE VIGENTE HASTA','N° QUE CUMPLEN EL FILTRO','QUIÉNES CUMPLEN EL FILTRO','LATITUD','LONGITUD','ÚLTIMA VISITA','N° DE VISITAS','ALERTAS ABIERTAS'];
+    const filas=[...porH.values()].map(({H,ps},i)=>{const c=coordsDe(H);return [i+1,H.dist,H.cp,H.com,H.hog,H.dniTit,H.tit,H.tels[0]||'',H.tels[1]||'',H.tels[2]||'',H.cse||'',ps.length,ps.map(p=>{const e=edad(p.fn);return nombrePropio(p.nombre)+(e?` (${e.a} a ${e.m} m)`:'')}).join('; '),c&&c.ok?c.la:'',c&&c.ok?c.lo:'',ultVisita.get(H.hog)?fmtHora(ultVisita.get(H.hog)):'',(visitasHog.get(H.hog)||[]).length,alertasDe(H).filter(a=>a.estado==='ABIERTA').map(a=>a.tipo+(a.integ?' ('+nombrePropio(a.integ)+')':'')).join('; ')]});
     const ws=XLSX.utils.aoa_to_sheet([cab,...filas],{cellDates:true});
     filas.forEach((r,i)=>{const cell=ws['K'+(i+2)];if(cell&&cell.t==='d')cell.z='dd/mm/yyyy'});
     ws['!cols']=cab.map(h=>({wch:Math.min(Math.max(h.length,10),40)}));
@@ -2272,7 +2402,7 @@ function descargarFiltro(btn){
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(info),'Filtros');
   guardar(wb,`filtro_${modo==='int'?'integrantes':'hogares'}_${iso(hoy())}.xlsx`,btn,'Descargar en Excel');
 }
-const FIL_IDS=['fEdDesde','fEdHasta','fEdUnidad','fFnDesde','fFnHasta','fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiTexto'];
+const FIL_IDS=['fEdDesde','fEdHasta','fEdUnidad','fFnDesde','fFnHasta','fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiTexto','fiVis','fiVisDesde','fiVisHasta','fiAlerta'];
 FIL_IDS.forEach(id=>$(id).addEventListener(id==='fiTexto'?'input':'change',()=>{
   if(['fEdDesde','fEdHasta','fEdUnidad'].includes(id)){filPreset=-1}
   if(id==='fiDist'||id==='fiNivel')prepararFiltros();else $('fEdadChips').innerHTML=PRESETS.map((p,i)=>`<button class="chip ${i===filPreset?'on':''}" data-preset="${i}">${p[0]}</button>`).join('');
@@ -2281,9 +2411,160 @@ FIL_IDS.forEach(id=>$(id).addEventListener(id==='fiTexto'?'input':'change',()=>{
 $('fEdadChips').addEventListener('click',e=>{const b=e.target.closest('[data-preset]');if(!b)return;const i=+b.dataset.preset;
   if(filPreset===i){filPreset=-1;$('fEdDesde').value='';$('fEdHasta').value=''}else{filPreset=i;const p=PRESETS[i];$('fEdDesde').value=p[1];$('fEdHasta').value=p[2];$('fEdUnidad').value=p[3]}
   prepararFiltros();pintarFiltro()});
+$('fVisChips').addEventListener('click',e=>{const b=e.target.closest('[data-visf]');if(!b)return;$('fiVis').value=$('fiVis').value===b.dataset.visf?'':b.dataset.visf;prepararFiltros();pintarFiltro()});
+$('fiVis').addEventListener('change',()=>prepararFiltros());
 $('fiLimpiar').addEventListener('click',()=>{FIL_IDS.forEach(id=>{const el=$(id);if(id==='fEdUnidad')el.value='a';else el.value=''});filPreset=-1;prepararFiltros();pintarFiltro()});
 $('fiDescargar').addEventListener('click',e=>descargarFiltro(e.currentTarget));
 
+
+// ---------- actualizar padrón (conserva el trabajo de campo) ----------
+const CORR_CAMPO={'Apellidos y nombres':'mo','DNI':'dni','Fecha de nacimiento':'fn','EESS':'eess','HCL':'hc','SIS':'sis','IIEE':'ie','Nivel':'nivel','Grado':'grado','Sección':'sec',
+  'Apellidos y nombres de la titular':'tit','DNI de la titular':'dniTit','Distrito':'dist','Centro poblado':'cp','Comunidad':'com','CSE (vigente hasta)':'cse'};
+const FECHA_KEYS=new Set(['fn','fnTit','cse','fpp','cita','fur']);
+let actPlan=null;
+function valCelda(k,v){
+  if(v==null||v==='')return '';
+  if(FECHA_KEYS.has(k)){const f=v instanceof Date?v:parseFecha(v,k==='cse'||k==='fpp');return f?fmt(f):String(v)}
+  if(k==='dni'||k==='dniTit')return dniTxt(v);
+  if(k==='cel'||k==='cel2'||k==='cel3'||k==='celT'||k==='wa')return tel(v)||txt(v);
+  if(v instanceof Date)return fmt(v);
+  return txt(v);
+}
+function mapaCols(headers){const h=headers.map(norm),C={};for(const k in ALIAS)C[k]=h.findIndex(x=>ALIAS[k].some(a=>norm(a)===x));return C}
+const claveFila=(r,C)=>{const hog=txt(r[C.hog]),dni=C.dni>=0?dniTxt(r[C.dni]):'',nom=C.mo>=0?norm(r[C.mo]):'';return dni?`${hog}|D${dni}`:nom?`${hog}|N${nom}`:`${hog}|TIT`};
+const claveNom=(r,C)=>`${txt(r[C.hog])}|N${C.mo>=0?norm(r[C.mo]):''}`;
+async function prepararActualizacion(file){
+  const box=$('actCuerpo');
+  if(!mcp||fuente!=='gsheet'){box.innerHTML='<p class="note late">Para actualizar el padrón, la aplicación debe estar conectada a Google Sheets.</p>';return}
+  if(typeof contarCola==='function'&&await contarCola()){box.innerHTML='<p class="note late">Primero envía los cambios pendientes («Enviar pendientes» arriba) y luego actualiza el padrón.</p>';return}
+  if(!navigator.onLine){box.innerHTML='<p class="note late">Necesitas señal de internet para actualizar el padrón.</p>';return}
+  box.innerHTML='<p class="note">Leyendo el Excel nuevo y tu padrón actual…</p>';
+  try{
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
+    let nuevo=null;
+    for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));if(hi>=0){nuevo={hoja:sn,cab:rows[hi],filas:rows.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''))};break}}
+    if(!nuevo){box.innerHTML='<p class="note late">No encontré en el Excel una fila de encabezados con la columna CODIGO DE HOGAR (o COD HOG).</p>';return}
+    const id=idDe($('gsId').value),hoja=colsGS.hoja;
+    const [ra,rc]=await Promise.all([mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ20000`},{cache:false}),mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I50000'},{cache:false})]);
+    const actual=(ra.payload&&ra.payload.values)||[];
+    const cab=actual[0]||[],C=mapaCols(cab),Cn=mapaCols(nuevo.cab),nCols=cab.length;
+    if(C.hog<0){box.innerHTML='<p class="note late">Tu Hoja1 no tiene la columna CODIGO DE HOGAR.</p>';return}
+    if(Cn.hog<0||Cn.dniTit<0){box.innerHTML='<p class="note late">El Excel nuevo debe tener CODIGO DE HOGAR y DNI DEL TITULAR.</p>';return}
+    const formula=new Set(cab.map((h,i)=>['ANOS','MESES','DIAS'].includes(norm(h))?i:-1).filter(i=>i>=0));
+    const nCabN=nuevo.cab.map(norm);
+    const origen=cab.map((h,i)=>{if(formula.has(i))return -2;const k=Object.keys(ALIAS).find(k=>C[k]===i);if(k&&Cn[k]>=0)return Cn[k];const j=nCabN.indexOf(norm(h));return j});
+    const keyDe=i=>Object.keys(ALIAS).find(k=>C[k]===i);
+    // cambios hechos en la app
+    const cam=((rc.payload&&rc.payload.values)||[]).slice(1).filter(r=>r&&r[1]);
+    const corr=new Map(),agregados=new Set(),hogAgreg=new Set(),geoApp=new Set();
+    for(const r of cam){const hog=txt(r[1]),campo=txt(r[6]);
+      if(campo==='INTEGRANTE AGREGADO')agregados.add(`${hog}|N${norm(r[4])}`);
+      else if(campo==='HOGAR AGREGADO')hogAgreg.add(hog);
+      else if(campo==='Latitud'||campo==='Longitud')geoApp.add(hog);
+      else if(CORR_CAMPO[campo]){const quien=dniTxt(r[5])||norm(String(r[4]).replace(/\(titular\)/,''));corr.set(`${hog}|${quien}|${CORR_CAMPO[campo]}`,txt(r[8]).replace(/^'/,''))}}
+    // índice del padrón actual
+    const viejos=actual.slice(1).filter(r=>r&&C.hog>=0&&txt(r[C.hog]));
+    const idxV=new Map(),idxVn=new Map();const idxD=new Map(),idxT=new Map();let porDni=0;const recod=new Map();viejos.forEach(r=>{idxV.set(claveFila(r,C),r);if(C.mo>=0&&txt(r[C.mo]))idxVn.set(claveNom(r,C),r);const d=C.dni>=0?dniTxt(r[C.dni]):'';if(d)idxD.set(d,r);else if(!(C.mo>=0&&txt(r[C.mo]))&&C.dniTit>=0&&dniTxt(r[C.dniTit]))idxT.set(dniTxt(r[C.dniTit]),r)});
+    const usados=new Set(),conflictos=[],conserv={cel:0,geo:0,fpp:0};
+    const salida=[];
+    for(const fn of nuevo.filas){
+      const row=new Array(nCols).fill('');
+      origen.forEach((j,i)=>{if(j===-2)row[i]=null;else if(j>=0)row[i]=valCelda(keyDe(i),fn[j])});
+      if(!txt(row[C.hog]))continue;
+      const k=claveFila(row,C);let old=idxV.get(k);
+      if(!old&&C.mo>=0&&txt(row[C.mo]))old=idxVn.get(claveNom(row,C));
+      if(!old){const d=C.dni>=0?dniTxt(row[C.dni]):'',dt=C.dniTit>=0?dniTxt(row[C.dniTit]):'';
+        const o=d?idxD.get(d):(!(C.mo>=0&&txt(row[C.mo]))&&dt?idxT.get(dt):null);
+        if(o&&!usados.has(o)){old=o;if(txt(o[C.hog])!==txt(row[C.hog]))porDni++}}
+      if(old&&txt(old[C.hog])!==txt(row[C.hog]))recod.set(txt(old[C.hog]),txt(row[C.hog]));
+      if(old){usados.add(old);
+        for(const kk of ['cel','wa','cel2','cel3','celT','fpp']){const i=C[kk];if(i>=0&&!txt(row[i])&&txt(old[i])){row[i]=valCelda(kk,old[i]);if(kk==='fpp')conserv.fpp++;else conserv.cel++}}
+        if(C.lat>=0&&C.lon>=0&&(geoApp.has(txt(old[C.hog]))||!txt(row[C.lat]))&&txt(old[C.lat])&&txt(row[C.lat])!==txt(old[C.lat])){row[C.lat]=txt(old[C.lat]);row[C.lon]=txt(old[C.lon]);conserv.geo++}
+        const hog=txt(old[C.hog]),esTitF=!txt(old[C.dni])&&!txt(old[C.mo]);
+        const quien=esTitF?dniTxt(old[C.dniTit]):(dniTxt(old[C.dni])||norm(old[C.mo]));
+        for(const [campo,kk] of Object.entries(CORR_CAMPO)){const i=C[kk];if(i<0)continue;
+          const quienK=['tit','dniTit','dist','cp','com','cse'].includes(kk)?dniTxt(old[C.dniTit]):quien;
+          const mio=corr.get(`${hog}|${quienK}|${kk}`);if(mio==null)continue;
+          const vOld=valCelda(kk,old[i]),vNew=txt(row[i]);
+          if(vOld!==valCelda(kk,mio))continue;
+          if(vNew!==vOld)conflictos.push({row,i,mio:vOld,nuevo:vNew,campo,hog:txt(row[C.hog]),quien:esTitF?txt(old[C.tit])+' (titular)':txt(old[C.mo])});}
+      }
+      salida.push(row);
+    }
+    const nuevosH=new Set(salida.map(r=>txt(r[C.hog]))),viejosH=new Set(viejos.map(r=>txt(r[C.hog])));
+    const sinUsar=viejos.filter(r=>!usados.has(r));
+    const deCampo=sinUsar.filter(r=>{const hog=txt(r[C.hog]);return hogAgreg.has(hog)||hog.startsWith('NUEVO-')||agregados.has(claveNom(r,C))});
+    const salieron=sinUsar.filter(r=>!deCampo.includes(r));
+    for(let i=0;i<deCampo.length;i++){const n=recod.get(txt(deCampo[i][C.hog]));if(n){const c=deCampo[i].slice();c[C.hog]=n;deCampo[i]=c}}
+    actPlan={id,hoja,cab,C,nCols,formula,salida,conflictos,deCampo,salieron,actual,conserv,porDni,recod,file:file.name,
+      hogNuevos:[...nuevosH].filter(h=>!viejosH.has(h)&&![...recod.values()].includes(h)),hogSalen:[...viejosH].filter(h=>!nuevosH.has(h)&&!recod.has(h)&&!hogAgreg.has(h)&&!h.startsWith('NUEVO-'))};
+    pintarPlan();
+  }catch(e){box.innerHTML='<p class="note late">No se pudo leer: '+esc(e.message||msgError(e))+'</p>'}
+}
+function pintarPlan(){
+  const P=actPlan,C=P.C,box=$('actCuerpo');
+  const nomFila=r=>txt(r[C.mo])||txt(r[C.tit])+' (titular)';
+  box.innerHTML=`<div class="grupo-h">Resumen antes de guardar · ${esc(P.file)}</div>
+    <div class="stats">
+      <div class="stat"><b>${new Set(P.salida.map(r=>txt(r[C.hog]))).size}</b><span>hogares en el padrón nuevo</span></div>
+      <div class="stat"><b>${P.hogNuevos.length}</b><span>hogares nuevos</span></div>
+      <div class="stat" style="background:#fbd5d0"><b>${P.hogSalen.length}</b><span>hogares que ya no están</span></div>
+      <div class="stat" style="background:#fde3c8"><b>${P.conflictos.length}</b><span>correcciones tuyas distintas al padrón nuevo</span></div>
+    </div>
+    <p class="note" style="margin-top:10px"><b>Se conserva automáticamente:</b> fotos, visitas, alertas, carnet de vacunas y CRED, reuniones, notificaciones de CSE e historial (están en sus propias pestañas), además de ${P.conserv.cel} celulares, ${P.conserv.geo} georreferencias y ${P.conserv.fpp} fechas probables de parto que el padrón nuevo no traía.</p>
+    ${P.recod.size?`<p class="note"><b>${P.recod.size} hogar(es) cambiaron de código</b> y se reconocieron por DNI (${P.porDni} persona(s)). Sus fotos, visitas, alertas, carnets y reuniones pasan al código nuevo: ${[...P.recod].slice(0,8).map(([a,b])=>esc(a)+' → '+esc(b)).join(', ')}${P.recod.size>8?'…':''}</p>`:''}
+    ${P.deCampo.length?`<p class="note"><b>${P.deCampo.length} fila(s) que agregaste en campo</b> y no están en el padrón nuevo se mantienen al final: ${P.deCampo.slice(0,8).map(r=>esc(nombrePropio(nomFila(r)))).join(', ')}${P.deCampo.length>8?'…':''}</p>`:''}
+    ${P.salieron.length?`<details><summary>${P.salieron.length} integrante(s) que ya no figuran en el padrón nuevo</summary><p class="note">Se quitan de Hoja1, pero quedan en la copia de respaldo. Sus fotos, visitas y carnet siguen guardados en sus pestañas.</p><ul>${P.salieron.slice(0,100).map(r=>`<li>${esc(nombrePropio(nomFila(r)))} · hogar ${esc(txt(r[C.hog]))}</li>`).join('')}</ul>
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="actConservarSal" style="min-height:auto"> Conservarlos igual en Hoja1</label></details>`:''}
+    ${P.conflictos.length?`<div class="grupo-h" style="color:#a14a00">Tus correcciones que no coinciden con el padrón nuevo</div>
+      <div class="scroll"><table class="stack tint"><thead><tr><th>Hogar</th><th>Persona</th><th>Dato</th><th>Tu corrección</th><th>Padrón nuevo</th></tr></thead><tbody>
+      ${P.conflictos.slice(0,100).map(x=>`<tr><td>${esc(x.hog)}</td><td>${esc(nombrePropio(x.quien))}</td><td>${esc(x.campo)}</td><td><b>${esc(x.mio)}</b></td><td>${esc(x.nuevo)||'<span class="est">(vacío)</span>'}</td></tr>`).join('')}</tbody></table></div>
+      <div class="row" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="radio" name="actConf" value="mio" checked style="min-height:auto"> Mantener mis correcciones</label>
+      <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="radio" name="actConf" value="nuevo" style="min-height:auto"> Usar los datos del padrón nuevo</label></div>`:''}
+    <p class="note">Antes de reemplazar, se crea una <b>copia de respaldo</b> de tu Hoja1 actual en una pestaña nueva.</p>
+    <div class="row"><button id="actConfirmar">Confirmar y actualizar el padrón</button><button class="sec" id="actCancelar">Cancelar</button></div>
+    <p class="note" id="actEstado" aria-live="polite"></p>`;
+}
+const colL=i=>colLetra(i);
+async function ejecutarActualizacion(btn){
+  const P=actPlan,C=P.C,est=$('actEstado');if(!P)return;
+  btn.disabled=true;$('actCancelar').disabled=true;
+  const conservarSal=$('actConservarSal')&&$('actConservarSal').checked;
+  const usarMio=!document.querySelector('input[name="actConf"][value="nuevo"]:checked');
+  try{
+    if(usarMio)for(const x of P.conflictos)x.row[x.i]=x.mio;
+    const extra=[...P.deCampo,...(conservarSal?P.salieron:[])].map(r=>{const row=new Array(P.nCols).fill('');for(let i=0;i<P.nCols;i++)row[i]=P.formula.has(i)?null:(r[i]==null?'':String(r[i]));return row});
+    const datos=[...P.salida,...extra].map(r=>r.map((v,i)=>P.formula.has(i)?null:(typeof v==='string'?celdaGS(v):v)));
+    // 1) respaldo
+    const d=new Date(),nombre=`RESPALDO PADRON ${iso(d)} ${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+    est.textContent='1/4 Creando la copia de respaldo…';
+    await mcp.callTool(GS,'update_spreadsheet',{spreadsheetId:P.id,requests:[{addSheet:{properties:{title:nombre,gridProperties:{rowCount:Math.max(P.actual.length+10,100),columnCount:Math.max(P.nCols,26)}}}}]},{cache:false});
+    const q=s=>`'${s.replace(/'/g,"''")}'`;
+    for(let i=0;i<P.actual.length;i+=500){const bloque=P.actual.slice(i,i+500).map(r=>{const a=new Array(P.nCols).fill('');(r||[]).forEach((v,j)=>{if(j<P.nCols)a[j]=v==null?'':celdaGS(String(v))});return a});
+      await mcp.callTool(GS,'update_values',{spreadsheetId:P.id,range:`${q(nombre)}!A${i+1}`,values:bloque},{cache:false})}
+    // 2) limpiar filas que sobran (sin tocar las columnas de la fórmula)
+    est.textContent='2/4 Preparando Hoja1…';
+    const fin=Math.max(P.actual.length,datos.length+1)+5,ini=datos.length+2;
+    if(fin>=ini){const rangos=[];let a=0;for(let i=0;i<=P.nCols;i++){if(i===P.nCols||P.formula.has(i)){if(i>a)rangos.push(`${q(P.hoja)}!${colL(a)}${ini}:${colL(i-1)}${fin}`);a=i+1}}
+      if(rangos.length)await mcp.callTool(GS,'batch_clear_values',{spreadsheetId:P.id,ranges:rangos},{cache:false})}
+    // 3) escribir el padrón nuevo
+    for(let i=0;i<datos.length;i+=400){est.textContent=`3/4 Escribiendo el padrón nuevo (${Math.min(i+400,datos.length)} de ${datos.length} filas)…`;
+      await mcp.callTool(GS,'update_values',{spreadsheetId:P.id,range:`${q(P.hoja)}!A${i+2}`,values:datos.slice(i,i+400)},{cache:false})}
+    // 4) marca y registro
+    est.textContent='4/4 Registrando la carga…';
+    if(P.recod.size)await mcp.callTool(GS,'append_values',{spreadsheetId:P.id,range:'CAMBIOS!A1',values:[...P.recod].map(([a,b])=>[ahoraTxt(),b,'','','','',CAMPO_RECOD,a,b])},{cache:false});
+    for(const [a,b] of P.recod)recodHog.set(a,b);
+    await mcp.callTool(GS,'append_values',{spreadsheetId:P.id,range:'CAMBIOS!A1',values:[[ahoraTxt(),'','','','','',MARCA,'',`${new Set(P.salida.map(r=>txt(r[C.hog]))).size} hogares · archivo ${P.file} · respaldo «${nombre}» · ${P.conflictos.length} diferencias (${usarMio?'se mantuvieron mis correcciones':'se usó el padrón nuevo'})`]]},{cache:false});
+    actPlan=null;
+    $('actCuerpo').innerHTML=`<p class="note"><span class="ok">Padrón actualizado.</span> Respaldo guardado en la pestaña «${esc(nombre)}». Tus fotos, visitas, alertas, carnets y reuniones siguen vinculados por código de hogar.</p>`;
+    infDatos=null;await cargarGS();
+  }catch(e){est.innerHTML='<span class="late">Se detuvo: '+esc(msgError(e))+'. Tu padrón anterior está en la pestaña de respaldo; revisa Hoja1 antes de volver a intentar.</span>';btn.disabled=false;$('actCancelar').disabled=false}
+}
+document.addEventListener('change',e=>{if(e.target.id==='actArchivo'&&e.target.files[0])prepararActualizacion(e.target.files[0])});
+document.addEventListener('click',e=>{
+  if(e.target.id==='actConfirmar')ejecutarActualizacion(e.target);
+  else if(e.target.id==='actCancelar'){actPlan=null;$('actCuerpo').innerHTML='';$('actArchivo').value=''}
+});
 
 // ---------- pestañas ----------
 function tab(n){document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));for(const t of ['familias','agenda','informe','docs','reu','fil'])$('tab-'+t).classList.toggle('hidden',n!==t);if(n==='fil'){prepararFiltros();pintarFiltro()}if(n==='docs')cargarDocs();if(n==='reu'){if(reuCargadas)pintarReu();else cargarReu()}if(n==='informe'&&!infDatos&&mcp)cargarInforme()}
