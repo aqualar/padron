@@ -57,13 +57,16 @@
   details summary{cursor:pointer;font-weight:600}
   .hidden{display:none!important}
   @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+.tag.lider{background:#fff4c2;color:#7a5a00;border:1px solid #e8c84a;font-weight:700}
+.form-lid{margin-top:10px;padding:10px;border:1px solid #e8c84a;border-radius:10px;background:#fffbea}
+.form-lid select,.form-lid input{width:100%}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header>
   <div class="hdr">
-    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet · <span id="verApp">versión 18</span></p></div>
+    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet · <span id="verApp">versión 19</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -217,7 +220,7 @@
 </style>
 <section id="tab-familias">
   <div class="card">
-    <h2>Buscar familia</h2>
+    <h2>Buscar hogar</h2>
     <div class="buscar">
       <input id="q" inputmode="search" placeholder="DNI de la titular (también acepta DNI del miembro o un nombre)" autocomplete="off" disabled>
       <button id="limpiar" class="sec">Limpiar</button>
@@ -592,7 +595,7 @@ $('file').addEventListener('change',e=>{
 });
 
 function procesar(hojasData){
-  regs=[];hogares=new Map();if(typeof recodProm!=='undefined')recodProm=null;if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;if(typeof visAlCargadas!=='undefined')visAlCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
+  regs=[];hogares=new Map();if(typeof recodProm!=='undefined')recodProm=null;if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;if(typeof visAlCargadas!=='undefined')visAlCargadas=false;if(typeof lidCargadas!=='undefined')lidCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
   for(const {name,rows} of hojasData){
     const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));
     if(hi<0)continue;hojas++;
@@ -761,6 +764,7 @@ function ficha(H){
   if(visita&&visita!==H.hog)visita=null;
   if(visitaAbierta&&visitaAbierta.hog!==H.hog)visitaAbierta=null;
   if(agregando&&agregando!==H.hog)agregando=null;
+  if(lidForm&&lidForm!==H.hog)lidForm=null;if(lidQuitarConf&&lidQuitarConf!==H.hog)lidQuitarConf=null;
   $('res').innerHTML='';$('ficha').dataset.hog=H.hog;
   const eT=edad(H.fnTit),cl=H.miembros.map(clasificar);
   const nMO=cl.filter(c=>c.c==='MO').length,nMH=cl.filter(c=>c.c==='MH').length,nV=cl.filter(c=>c.c==='VER').length;
@@ -778,14 +782,15 @@ function ficha(H){
         <span class="est">Titular del hogar</span>
         <div class="tit-nom">${esc(nombrePropio(H.tit))}</div>
         ${cseHtml(H)}
-        <div class="resumen"><span class="tag MO">${nMO} miembro(s) objetivo</span><span class="tag MH">${nMH} miembro(s) de hogar</span>${nV?`<span class="tag VER">${nV} por verificar</span>`:''}</div>
+        <div class="resumen"><span class="tag MO">${nMO} miembro(s) objetivo</span><span class="tag MH">${nMH} miembro(s) de hogar</span>${nV?`<span class="tag VER">${nV} por verificar</span>`:''}${liderTag(H)}</div>
         ${editTit===H.hog?formTit(H):`<div class="kv">
           ${kv('DNI titular',H.dniTit)}${kv('Código de hogar',H.hog)}${kv('Fecha de nacimiento',fmt(H.fnTit))}
           ${eT?`<div><span>Edad (hoy)</span>${eT.a} años ${eT.m} meses ${eT.d} días</div>`:''}
           ${kv('Distrito',H.dist)}${kv('Centro poblado',H.cp)}${kv('Comunidad',H.com)}
           ${kv('EESS',ft.eess)}${kv('HCL',ft.hc)}${kv('SIS',ft.sis)}
         </div>
-        <div class="row" style="margin-top:12px"><button class="sm" id="titEditar">Editar datos de la titular</button></div>
+        <div class="row" style="margin-top:12px"><button class="sm" id="titEditar">Editar datos de la titular</button>${lidForm===H.hog?'':lideres.has(H.hog)?'<button class="sm sec" id="lidAbrir">Cambiar sector de líder</button><button class="sm sec" id="lidQuitar">Quitar líder</button>':'<button class="sm" id="lidAbrir">★ Registrar líder</button>'}</div>
+        ${lidForm===H.hog?liderForm(H):''}
         <p class="note" id="titAviso" aria-live="polite">${H.avisoTit||''}</p>`}
         ${ubicHtml(H)}
       </div>
@@ -972,6 +977,62 @@ async function registrar(H,o,esTit,hechos){
     return true;
   }catch(e){return false}
 }
+// ---------- Líderes ----------
+let lideres=new Map(),lidCargadas=false,lidCargando=false,lidForm=null,lidConf=null,lidQuitarConf=null;
+const LID_TIPOS=['Centro poblado','Barrio','Sector','Comunidad'];
+const claveSector=(s,d)=>norm(s)+'|'+norm(d||'');
+async function cargarLideres(){
+  if(!mcp||fuente!=='gsheet'){lidCargadas=true;return}
+  await cargarRecod();
+  try{const r=await mcp.callTool(GS,'get_values',{spreadsheetId:idDe($('gsId').value),range:'LIDERES!A1:H5000'},{cache:false});
+    lideres=new Map();
+    for(const row of ((r.payload&&r.payload.values)||[]).slice(1)){if(!row||!row[1])continue;const h=hogDe(row[1],row[2]),e=txt(row[7]).toUpperCase();
+      if(e==='ACTIVA')lideres.set(h,{tipo:txt(row[4]),sector:txt(row[5]),dist:txt(row[6]),fh:fechaHora(row[0])});else if(e==='QUITADA')lideres.delete(h)}
+  }catch(e){}
+  lidCargadas=true;
+}
+function liderDe(H){
+  if(!lidCargadas&&!lidCargando&&fuente==='gsheet'){lidCargando=true;cargarLideres().finally(()=>{lidCargando=false;const X=hogares.get($('ficha').dataset.hog);if(X)ficha(X)})}
+  return lideres.get(H.hog)||null;
+}
+function liderDelSector(sector,dist,excepto){for(const [h,l] of lideres)if(h!==excepto&&claveSector(l.sector,l.dist)===claveSector(sector,dist))return h;return null}
+function liderTag(H){const L=liderDe(H);return L?`<span class="tag lider">★ LÍDER · ${esc(L.sector)}${L.tipo?' ('+esc(L.tipo.toLowerCase())+')':''}</span>`:''}
+function liderForm(H){
+  const L=lideres.get(H.hog),lugares=[...new Set([...hogares.values()].flatMap(x=>[x.cp,x.com]).filter(Boolean).map(txt))].sort();
+  return `<div class="form-lid"><b>${L?'Cambiar sector que representa':'Registrar como líder'}</b>
+    <div class="row" style="margin-top:6px">
+      <label>Representa a<select id="lidTipo">${LID_TIPOS.map(t=>`<option ${(L?L.tipo:'Centro poblado')===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label style="flex:1;min-width:200px">Nombre del centro poblado o barrio<input id="lidSector" list="lidLugares" value="${esc(L?L.sector:(H.cp||H.com||''))}" autocomplete="off"></label>
+      <datalist id="lidLugares">${lugares.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="sm" id="lidGuardar">Guardar líder</button><button class="sm sec" id="lidCancelar">Cancelar</button></div>
+    <p class="note" id="lidEstado" aria-live="polite"></p></div>`;
+}
+async function guardarLider(H,b){
+  const est=$('lidEstado'),tipo=$('lidTipo').value,sector=$('lidSector').value.trim().toUpperCase();
+  if(!sector){est.innerHTML='<span class="late">Escribe el centro poblado o barrio que representa.</span>';return}
+  if(!mcp||fuente!=='gsheet'){est.innerHTML='<span class="late">Para registrar líderes, la aplicación debe estar conectada a Google Sheets.</span>';return}
+  const otra=liderDelSector(sector,H.dist,H.hog),O=otra?hogares.get(otra):null;
+  if(otra&&lidConf!==H.hog+'|'+claveSector(sector,H.dist)){lidConf=H.hog+'|'+claveSector(sector,H.dist);
+    est.innerHTML=`<span class="late"><b>${esc(nombrePropio(O?O.tit:otra))}</b> ya es líder de ${esc(sector)}. Presiona «Guardar líder» otra vez para reemplazarla.</span>`;b.textContent='Reemplazar líder';return}
+  b.disabled=true;if(typeof ultimaCola!=='undefined')ultimaCola=false;
+  const filas=[];
+  if(otra)filas.push([ahoraTxt(),otra,celdaGS(O?O.dniTit:''),O?O.tit:'',lideres.get(otra).tipo,lideres.get(otra).sector,lideres.get(otra).dist,'QUITADA']);
+  filas.push([ahoraTxt(),H.hog,celdaGS(H.dniTit),H.tit,tipo,sector,H.dist||'','ACTIVA']);
+  try{await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'LIDERES!A1',values:filas},{cache:false});
+    if(otra)lideres.delete(otra);lideres.set(H.hog,{tipo,sector,dist:H.dist||'',fh:new Date()});lidForm=null;lidConf=null;
+    mostrarAviso(`<b>${esc(nombrePropio(H.tit))}</b> quedó registrada como líder de ${esc(sector)} (${esc(tipo.toLowerCase())})${otra?` (reemplaza a ${esc(nombrePropio(O?O.tit:otra))})`:''}.`);ficha(H);
+  }catch(e){b.disabled=false;est.innerHTML='<span class="late">'+esc(msgError(e))+'</span>'}
+}
+async function quitarLider(H,b){
+  const L=lideres.get(H.hog);if(!L)return;
+  if(lidQuitarConf!==H.hog){lidQuitarConf=H.hog;b.textContent='¿Seguro? Presiona otra vez';return}
+  b.disabled=true;if(typeof ultimaCola!=='undefined')ultimaCola=false;
+  try{await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'LIDERES!A1',values:[[ahoraTxt(),H.hog,celdaGS(H.dniTit),H.tit,L.tipo,L.sector,L.dist,'QUITADA']]},{cache:false});
+    lideres.delete(H.hog);lidQuitarConf=null;mostrarAviso(`<b>${esc(nombrePropio(H.tit))}</b> ya no figura como líder.`);ficha(H);
+  }catch(e){b.disabled=false;b.textContent='Quitar líder';mostrarAviso('<span class="late">'+esc(msgError(e))+'</span>')}
+}
+
 let avisoPend=null;
 function mostrarAviso(h){avisoPend={hog:$('ficha').dataset.hog,h};const el=$('avisoFicha');if(el){el.innerHTML=h;el.classList.remove('hidden')}}
 $('ficha').addEventListener('input',e=>{if(e.target.dataset.acampo){const x=$('agrEstado');if(x)x.textContent='';const g=$('agrGuardar');if(g){delete g.dataset.ok;g.textContent='Agregar al hogar'}}});
@@ -988,6 +1049,10 @@ $('ficha').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='titEditar'||b.dataset.edit==='-1'){editando=null;editTit=H.hog;confTit=false;ficha(H);window.scrollTo(0,0);const f=$('ficha').querySelector('.form-tit input');if(f)f.focus();return}
   if(b.id==='titCancelar'){editTit=null;ficha(H);return}
+  if(b.id==='lidAbrir'){lidForm=H.hog;lidConf=null;ficha(H);const f=$('lidSector');if(f)f.focus();return}
+  if(b.id==='lidCancelar'){lidForm=null;lidConf=null;ficha(H);return}
+  if(b.id==='lidGuardar'){guardarLider(H,b);return}
+  if(b.id==='lidQuitar'){quitarLider(H,b);return}
   if(b.id==='agrAbrir'){agregando=H.hog;editando=null;ficha(H);const f=$('ficha').querySelector('.form-agr input');if(f)f.focus();return}
   if(b.id==='agrCancelar'){agregando=null;ficha(H);return}
   if(b.id==='agrGuardar'){guardarNuevo(H,b);return}
@@ -1677,6 +1742,7 @@ async function cargarGS(){
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'REUNIONES!A1:I5000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ASISTENCIA!A1:I100000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'FOTOS!A1:F5000'}).catch(()=>{});
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'LIDERES!A1:H5000'}).catch(()=>{});
       mcp.callTool('Google Drive','search_files',{query:"parentId = '1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-'"}).catch(()=>{});
     }
     $('gsInfo').innerHTML=`<span class="ok">Hoja leída.</span> Los celulares que guardes en una ficha se escriben en la hoja.`+(falt&&falt.length?' <span class="late">Faltan las columnas CELULAR 2 / CELULAR 3: agrégalas en la hoja para guardar más de un número.</span>':'');
