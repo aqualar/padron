@@ -638,6 +638,13 @@ function cseHtml(H){
   const n=notifDe(H);
   return `<div class="cse"><b>Clasificación socioeconómica (CSE)</b> <span class="tag ${e.c}">${e.t}</span>${e.d<=DIAS_AVISO?(n?` <span class="tag MO">✓ Notificado ${n.fh?fmt(n.fh):''}${n.medio?' · '+esc(n.medio):''}</span>`:' <span class="tag VER">Sin notificar</span>'):''}<br><span class="est">${H.cseIni?'Vigente del '+fmt(H.cseIni)+' al ':'Vigente hasta el '}${fmt(H.cse)}</span></div>`;
 }
+
+const PLANT_CSE='Buenos días, señora {titular}. Le informamos que la Clasificación Socioeconómica (CSE) de su hogar {estado}. Para renovarla, acérquese a la Unidad Local de Empadronamiento (ULE) de la Municipalidad Distrital de {distrito}, con su DNI y los DNI de los integrantes de su hogar. – Programa Juntos';
+function msgCSE(H){
+  const e=cseEstado(H);const est=e&&e.d<0?`venció el ${fmt(H.cse)}`:e&&e.d===0?'vence hoy':`vence el ${fmt(H.cse)}`;
+  let pl=PLANT_CSE;try{pl=localStorage.getItem('plantCSE')||PLANT_CSE}catch(x){}
+  return pl.replaceAll('{titular}',nombrePropio(H.tit)).replaceAll('{estado}',est).replaceAll('{distrito}',nombrePropio(H.dist||'su distrito')).replaceAll('{fecha}',fmt(H.cse));
+}
 function listaCSE(){
   if(!hogares.size){$('ficha').innerHTML='';return}
   if(!notifCargadas&&!notifCargando&&fuente==='gsheet'){notifCargando=true;cargarNotifs().finally(()=>{notifCargando=false;if(!$('q').value.trim())listaCSE()})}
@@ -652,10 +659,11 @@ function listaCSE(){
     ${todos.length?`<div class="row" style="align-items:center;margin-bottom:6px"><span class="tag ${nNot===todos.length?'MO':'POR'}">${nNot} de ${todos.length} notificados</span>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="cseOcultar" ${ocultarNotif?'checked':''} style="min-height:auto"> Ocultar los ya notificados</label></div>`:''}
     <p class="note" id="cseEstado" aria-live="polite" style="margin:0 0 6px"></p>
-    ${hs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Estado</th><th>Vence</th><th>Titular</th><th>DNI</th><th>Centro poblado</th><th>Celular</th><th>Notificación</th></tr></thead><tbody>
-    ${hs.map(({H,e})=>`<tr class="${notifDe(H)?'notificado':''}"><td><span class="tag ${e.c}">${e.t}</span></td><td>${fmt(H.cse)}</td><td><button class="sm sec" data-h="${esc(H.hog)}">${esc(nombrePropio(H.tit))}</button></td><td>${esc(H.dniTit)}</td><td>${esc(H.cp||H.com)}</td><td>${H.tels[0]||''}</td><td>${celNotif(H)}</td></tr>`).join('')}
+    ${hs.length?`<div class="scroll"><table class="stack"><thead><tr><th>Estado</th><th>Vence</th><th>Titular</th><th>DNI</th><th>Centro poblado</th><th>Celular</th><th>Mensaje</th><th>Notificación</th></tr></thead><tbody>
+    ${hs.map(({H,e})=>`<tr class="${notifDe(H)?'notificado':''}"><td><span class="tag ${e.c}">${e.t}</span></td><td>${fmt(H.cse)}</td><td><button class="sm sec" data-h="${esc(H.hog)}">${esc(nombrePropio(H.tit))}</button></td><td>${esc(H.dniTit)}</td><td>${esc(H.cp||H.com)}</td><td>${H.tels[0]||''}</td><td>${H.tels[0]?`<a class="wa" href="https://wa.me/51${H.tels[0]}?text=${encodeURIComponent(msgCSE(H))}" target="_blank" rel="noopener" data-wa-cse="${esc(H.hog)}">WhatsApp</a>`:'<span class="est">sin número</span>'}</td><td>${celNotif(H)}</td></tr>`).join('')}
     </tbody></table></div>`:(todos.length?'<p class="note">Todos los hogares de la lista ya fueron notificados.</p>':'<p class="note">Ningún hogar tiene la CSE vencida ni por vencer en este plazo.</p>')}
-    ${sin?`<p class="note">${sin} hogar${sin>1?'es':''} sin fecha de CSE registrada.</p>`:''}</div>`;
+    ${sin?`<p class="note">${sin} hogar${sin>1?'es':''} sin fecha de CSE registrada.</p>`:''}
+    ${todos.length?`<details style="margin-top:10px"><summary>Texto del mensaje de WhatsApp</summary><p class="note">Variables: {titular}, {estado} (dice «vence el…» o «venció el…»), {distrito}, {fecha}.</p><textarea id="plantCSE" style="min-height:110px">${esc((()=>{try{return localStorage.getItem('plantCSE')||PLANT_CSE}catch(x){return PLANT_CSE}})())}</textarea><div class="row" style="margin-top:6px"><button class="sm" id="plantCSEguardar">Guardar texto</button><button class="sm sec" id="plantCSEreset">Volver al original</button></div></details>`:''}</div>`;
 }
 // ---------- notificación de CSE ----------
 let notifCSE=new Map(),notifCargadas=false,notifCargando=false,ocultarNotif=false;
@@ -693,6 +701,11 @@ document.addEventListener('click',e=>{
   else marcarNotif(H,'ANULADO','',b);
 });
 document.addEventListener('change',e=>{if(e.target.id==='cseOcultar'){ocultarNotif=e.target.checked;listaCSE()}});
+document.addEventListener('click',e=>{
+  const w=e.target.closest('[data-wa-cse]');if(w){const sel=document.querySelector(`[data-medio="${CSS.escape(w.dataset.waCse)}"]`);if(sel)sel.value='WhatsApp';const x=$('cseEstado');if(x)x.innerHTML='Cuando hayas enviado el mensaje, presiona <b>Notificado</b> en esa fila (ya quedó elegido «WhatsApp»).';return}
+  if(e.target.id==='plantCSEguardar'){try{localStorage.setItem('plantCSE',$('plantCSE').value)}catch(x){}listaCSE();const x=$('cseEstado');if(x)x.innerHTML='<span class="ok">Texto del mensaje guardado.</span>'}
+  if(e.target.id==='plantCSEreset'){try{localStorage.removeItem('plantCSE')}catch(x){}listaCSE()}
+});
 
 function ficha(H){
   if(editando&&editando.hog!==H.hog)editando=null;
