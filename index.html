@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0f6b5c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -66,7 +66,7 @@
 <body>
 <header>
   <div class="hdr">
-    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet · <span id="verApp">versión 20</span></p></div>
+    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet · <span id="verApp">versión 22</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -290,6 +290,8 @@
       <summary>Texto del mensaje de WhatsApp</summary>
       <p class="note">Variables: {titular}, {miembro}, {atencion}, {cuando}, {eess}.</p>
       <textarea id="plantilla" style="min-height:90px"></textarea>
+      <div class="row" style="margin-top:8px"><button class="sec sm" id="plantReset">Volver al mensaje de ejemplo</button></div>
+      <p class="note" id="plantInfo" aria-live="polite"></p>
     </details>
   </div>
 </section>
@@ -520,6 +522,8 @@ Hemoglobina | Tamizaje de hemoglobina | 36m
 Hemoglobina | Tamizaje de hemoglobina | 42m
 Hemoglobina | Tamizaje de hemoglobina | 48m
 Hemoglobina | Tamizaje de hemoglobina | 54m`;
+const plantillaMala=t=>{t=String(t||'');return !t.trim()||/^\s*#/m.test(t)||(t.match(/\|/g)||[]).length>=4||t.length>800||!/\{(titular|miembro|atencion)\}/.test(t)};
+const plantillaUsar=()=>{const t=$('plantilla').value;return plantillaMala(t)?PLANTILLA_EJEMPLO:t};
 const PLANTILLA_EJEMPLO = "Buenos días, señora {titular}. Le recordamos que {miembro} tiene {atencion} {cuando} en {eess}. Por favor lleve su DNI y su carnet. – Programa Juntos";
 
 const $=id=>document.getElementById(id);
@@ -1832,7 +1836,7 @@ const lugar=m=>m.H?(m.H.cp||m.H.com):'';
 function llenarCom(){const d=$('fDist').value;const cs=[...new Set(miembros.filter(m=>!d||m.H.dist===d).map(lugar).filter(Boolean))].sort();$('fCom').innerHTML='<option value="">Todos</option>'+cs.map(c=>`<option>${esc(c)}</option>`).join('')}
 function mensaje(e){
   const d=diffDays(e.fecha,hoy()),cuando=d===0?'hoy':d===1?'mañana':'el '+fmt(e.fecha);
-  return($('plantilla').value||PLANTILLA_EJEMPLO).replaceAll('{titular}',nombrePropio(e.m.H.tit)).replaceAll('{miembro}',nombrePropio(e.m.nombre))
+  return plantillaUsar().replaceAll('{titular}',nombrePropio(e.m.H.tit)).replaceAll('{miembro}',nombrePropio(e.m.nombre))
     .replaceAll('{atencion}',e.nombre.toLowerCase().startsWith('cred')?'su control '+e.nombre:'su atención: '+e.nombre.toLowerCase())
     .replaceAll('{cuando}',cuando).replaceAll('{eess}',e.m.eess?nombrePropio(e.m.eess):'el establecimiento de salud');
 }
@@ -1870,7 +1874,9 @@ $('tabla').addEventListener('click',ev=>{
 $('fDist').addEventListener('change',()=>{llenarCom();render()});
 function aplicarReglas(){const{out,err}=parseReglas($('reglas').value);reglas=out;store('reglasJuntos_v2',$('reglas').value);$('reglasInfo').innerHTML=`${out.length} reglas activas.`+(err.length?` <span class="late">Líneas con error: ${err.join(', ')}</span>`:'');render()}
 $('guardar').onclick=aplicarReglas;$('reset').onclick=()=>{$('reglas').value=REGLAS_EJEMPLO;aplicarReglas()};
-$('plantilla').addEventListener('input',()=>store('plantillaJuntos',$('plantilla').value));
+function revisarPlantilla(){const el=$('plantInfo');if(!el)return;el.innerHTML=plantillaMala($('plantilla').value)?'<span class="late">Este texto no parece un mensaje (le faltan {titular}, {miembro} o {atencion}, o tiene la tabla de reglas pegada). Mientras tanto se envía el mensaje de ejemplo.</span>':'<span class="ok">Mensaje listo.</span>'}
+$('plantilla').addEventListener('input',()=>{store('plantillaJuntos',$('plantilla').value);revisarPlantilla()});
+$('plantReset').onclick=()=>{$('plantilla').value=PLANTILLA_EJEMPLO;store('plantillaJuntos',PLANTILLA_EJEMPLO);revisarPlantilla();render()};
 
 
 // ---------- cambios e informes ----------
@@ -2719,7 +2725,7 @@ async function descargarCSE(btn){
 document.addEventListener('click',e=>{const b=e.target.closest('#cseDescargar');if(b)descargarCSE(b)});
 
 $('reglas').value=load('reglasJuntos_v2')||REGLAS_EJEMPLO;
-$('plantilla').value=load('plantillaJuntos')||PLANTILLA_EJEMPLO;
+{const g=load('plantillaJuntos');$('plantilla').value=(g&&!plantillaMala(g))?g:PLANTILLA_EJEMPLO;if(g&&plantillaMala(g))store('plantillaJuntos',PLANTILLA_EJEMPLO);revisarPlantilla()}
 aplicarReglas();
 }
 </script>
