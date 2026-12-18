@@ -69,13 +69,14 @@ button.act-btn{background:#2e9b5e}
 .tag-act{display:inline-block;background:#2e9b5e;color:#fff;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:6px}
 .h1-app{display:flex;align-items:center;gap:10px}
 .logo-app{width:36px;height:36px;border-radius:9px;background:#fff;padding:2px;box-sizing:border-box}
+.dist-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;margin-top:10px;max-height:320px;overflow:auto}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 28</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 30</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -641,7 +642,7 @@ function procesar(hojasData){
   dirty=false;$('dirty').textContent='';
   $('q').disabled=false;$('exportPadron').disabled=!regs.length;
   $('loadInfo').innerHTML=(fuente==='gsheet'?origenTxt:'')+`Cargado: ${hojas} hoja(s), <b>${hogares.size}</b> hogares, <b>${miembros.length}</b> miembros.`+(dup?` ${dup} filas repetidas se contaron una sola vez.`:'')+
-    (hojas===0?' <span class="late">No encontré la fila de encabezados (debe tener la columna CODIGO DE HOGAR).</span>':'')+
+    (hojas===0?(fuente==='gsheet'?' <span class="late">Tu hoja todavía no tiene el padrón. Ve a CAMBIOS E INFORMES → «Actualizar padrón» y elige los 3 Excel oficiales: la app arma la hoja sola.</span>':' <span class="late">No encontré la fila de encabezados (debe tener la columna CODIGO DE HOGAR).</span>'):'')+
     (hojas&&!hogares.size?' La hoja todavía no tiene datos: llénala y presiona «Cargar desde Google Sheets» otra vez.':'');
   $('qInfo').textContent=`${hogares.size} hogares listos para buscar.`;
   const dists=[...new Set(regs.map(r=>r.dist).filter(Boolean))].sort();
@@ -1798,7 +1799,7 @@ async function cargarGS(){
   store('gsId',id);store('gsHoja',hoja);
   b.disabled=true;b.textContent='Cargando…';$('gsActualizar').disabled=true;$('gsActualizar').textContent='Actualizando…';$('gsInfo').textContent='Leyendo la hoja…';
   try{
-    const r=await mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ6000`},{cache:false});
+    let r;try{r=await mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ6000`},{cache:false})}catch(e){if(/parse range|Unable to parse/i.test(String(e&&e.message)+' '+msgError(e)))r={payload:{values:[]}};else throw e}
     const p=r.payload||{},vals=p.values||(p.content&&p.content.values)||[];
     origenTxt=r.offline?`<span class="late">Sin señal:</span> datos guardados en el celular el ${fmtHora(new Date(r.guardado))}. `:'<span class="ok">Datos al día.</span> ';
     fuente='gsheet';procesar([{name:hoja,rows:vals}]);
@@ -2575,13 +2576,68 @@ function valCelda(k,v){
 function mapaCols(headers){const h=headers.map(norm),C={};for(const k in ALIAS){C[k]=-1;for(const a of ALIAS[k]){const i=h.indexOf(norm(a));if(i>=0){C[k]=i;break}}}return C}
 const claveFila=(r,C)=>{const hog=txt(r[C.hog]),dni=C.dni>=0?dniTxt(r[C.dni]):'',nom=C.mo>=0?norm(r[C.mo]):'';return dni?`${hog}|D${dni}`:nom?`${hog}|N${nom}`:`${hog}|TIT`};
 const claveNom=(r,C)=>`${txt(r[C.hog])}|N${C.mo>=0?norm(r[C.mo]):''}`;
+// ---------- hoja nueva: crear pestañas que falten ----------
+const PESTANAS={
+  Hoja1:['N°','DISTRITO','CENTRO POBLADO','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','DNI DEL MO','APELLIDOS Y NOMBRES DEL MO O MH','FECHA DE NACIMIENTO DEL MO O MH','AÑOS','MESES','DIAS','ESTABLECIMIENTO DE SALUD','INSTITUCION EDUCATIVA DEL MO','NIVEL','GRADO','SECCION','INDI_GESTANTE_MO','HISTORIA CLINICA','SIS','FECHA DE NACIMIENTO DEL LA TITULAR','CSE','NU_LATITUD_PGH','NU_LONGITUD_PGH','COMUNIDAD','CELULAR','WHATSAPP','CELULAR 2','CELULAR 3','FECHA PROBABLE DE PARTO'],
+  CAMBIOS:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','FILA EN HOJA1','INTEGRANTE','DNI DEL INTEGRANTE','CAMPO','VALOR ANTERIOR','VALOR NUEVO'],
+  VISITAS:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','CENTRO POBLADO','LATITUD','LONGITUD','OBSERVACION','ID VISITA'],
+  ALERTAS:['FECHA Y HORA','ID VISITA','ID ALERTA','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','INTEGRANTE','TIPO DE ALERTA','DETALLE','ESTADO','CENTRO POBLADO'],
+  NOTIFICACIONES_CSE:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','CENTRO POBLADO','CSE VENCE','ESTADO CSE AL NOTIFICAR','MEDIO','ACCION'],
+  ATENCIONES:['FECHA Y HORA DE REGISTRO','CODIGO DE HOGAR','DNI DEL TITULAR','DNI O ID DEL NIÑO','APELLIDOS Y NOMBRES DEL NIÑO','TIPO','ATENCION','EDAD PROGRAMADA','FECHA EN EL CARNET','ACCION'],
+  REUNIONES:['ID REUNION','FECHA','HORA','TITULO','LUGAR','DISTRITOS CONVOCADOS','CENTRO POBLADO','CREADA EL','ESTADO'],
+  ASISTENCIA:['FECHA Y HORA DE REGISTRO','ID REUNION','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','DISTRITO','CENTRO POBLADO','ESTADO','OBSERVACION'],
+  FOTOS:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','N° DE FOTO','TAMAÑO','ACCION','IMAGEN'],
+  LIDERES:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','TITULAR','TIPO','CENTRO POBLADO / BARRIO QUE REPRESENTA','DISTRITO','ESTADO'],
+  ACTUALIZADOS:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','TITULAR','CENTRO POBLADO','ESTADO']
+};
+async function asegurarPestanas(id,est){
+  const faltan=[],vacias=[];
+  for(const t of Object.keys(PESTANAS)){
+    try{const r=await mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`${t}!A1:A1`},{cache:false});
+      const v=(r.payload&&r.payload.values)||[];if(!v.length||!v[0]||!txt(v[0][0]))vacias.push(t)}
+    catch(e){faltan.push(t)}
+  }
+  let idHoja1=null;
+  if(faltan.length){if(est)est.textContent='Creando las pestañas de tu hoja ('+faltan.length+')…';
+    const res=await mcp.callTool(GS,'update_spreadsheet',{spreadsheetId:id,requests:faltan.map(t=>({addSheet:{properties:{title:t,gridProperties:{rowCount:t==='Hoja1'?3000:1000,columnCount:Math.max(PESTANAS[t].length,10),frozenRowCount:1}}}}))},{cache:false});
+    const pl=res&&res.payload||{},rp=pl.replies||(pl.content&&pl.content.replies)||[];
+    rp.forEach(x=>{const pr=x&&x.addSheet&&x.addSheet.properties;if(pr&&pr.title==='Hoja1')idHoja1=pr.sheetId});
+  }
+  for(const t of [...faltan,...vacias])await mcp.callTool(GS,'update_values',{spreadsheetId:id,range:`${t}!A1`,values:[PESTANAS[t]]},{cache:false});
+  if(idHoja1!=null){
+    const f=['=ARRAYFORMULA(IF(I2:I="","",DATEDIF(I2:I,TODAY(),"Y")))','=ARRAYFORMULA(IF(I2:I="","",DATEDIF(I2:I,TODAY(),"YM")))','=ARRAYFORMULA(IF(I2:I="","",DATEDIF(I2:I,TODAY(),"MD")))'];
+    try{await mcp.callTool(GS,'update_spreadsheet',{spreadsheetId:id,requests:[{updateCells:{start:{sheetId:idHoja1,rowIndex:1,columnIndex:9},rows:[{values:f.map(x=>({userEnteredValue:{formulaValue:x}}))}],fields:'userEnteredValue'}}]},{cache:false})}catch(e){}
+  }
+  return {faltan,vacias};
+}
+
 // ---------- unir las 3 listas oficiales ----------
-async function leerTablas(files){
+const pausa=()=>new Promise(r=>setTimeout(r,30));
+const COLS_OFICIALES=new Set(['DISTRITO','CENTRO_POBLADO','CODIGOHOGAR','CODIGO DE HOGAR','COD HOG','DNI_TITULAR','PATERNO_TITULAR','MATERNO_TITULAR','NOMBRES_TITULAR','CELULAR_TITULAR','FN_TITULAR','HOGAR_CSE_VIGENCIA_INI','HOGAR_CSE_VIGENCIA_FIN','NU_LATITUD_PGH','NU_LONGITUD_PGH','DNI_MO','APPATERNO_MO','APMATERNO_MO','NOMBRE_MO','FN_MO','EESS_MO','IIEE_MO','MODALIDAD_ESTUDIO_MO','GRADO_MO','SECCION_MO','INDI_GESTANTE_MO','F_PROB_PARTO_MO','HIST_CLINICA_MO','CODIGO_SIS','PARENTESCO_MO','CELULAR','DNI','NOMBRE APELLIDOS TIT'].map(x=>norm(x)));
+async function leerTablas(files,aviso){
   const out=[];
-  for(const f of files){const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
-    for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
-      const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR','CODIGOHOGAR'].includes(norm(c))));
-      if(hi>=0){out.push({archivo:f.name,hoja:sn,cab:rows[hi].map(c=>c==null?'':c),filas:rows.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''))});break}}}
+  for(const f of files){
+    if(aviso)aviso(`Leyendo ${f.name} (${(f.size/1048576).toFixed(1)} MB)…`);await pausa();
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true,cellText:false,cellStyles:false,cellHTML:false,cellFormula:false,cellNF:false});
+    await pausa();
+    for(const sn of wb.SheetNames){const ws=wb.Sheets[sn];if(!ws||!ws['!ref'])continue;
+      const rg=XLSX.utils.decode_range(ws['!ref']);
+      // buscar encabezado en las primeras 30 filas
+      let hi=-1,hc=-1;
+      for(let R=rg.s.r;R<=Math.min(rg.e.r,rg.s.r+30)&&hi<0;R++)for(let Cc=rg.s.c;Cc<=rg.e.c;Cc++){const c=ws[XLSX.utils.encode_cell({r:R,c:Cc})];if(c&&['CODHOG','CODIGODEHOGAR','CODIGOHOGAR'].includes(norm(c.v))){hi=R;hc=Cc;break}}
+      if(hi<0)continue;
+      // última fila real (evita leer el millón de filas vacías con formato)
+      let ult=hi,vacias=0;for(let R=hi+1;R<=rg.e.r&&vacias<300;R++){if(ws[XLSX.utils.encode_cell({r:R,c:hc})])ult=R,vacias=0;else vacias++}
+      const cab=[];for(let Cc=rg.s.c;Cc<=rg.e.c;Cc++){const c=ws[XLSX.utils.encode_cell({r:hi,c:Cc})];cab.push(c?c.v:'')}
+      const t0={cab};const tipo=tipoTabla(t0);
+      const keep=cab.map((h,k)=>k).filter(k=>tipo==='trabajo'||COLS_OFICIALES.has(norm(cab[k])));
+      const filas=[];
+      for(let R=hi+1;R<=ult;R++){const fila=new Array(keep.length);let alguna=false;
+        for(let q=0;q<keep.length;q++){const c=ws[XLSX.utils.encode_cell({r:R,c:rg.s.c+keep[q]})];const v=c?c.v:null;fila[q]=v;if(v!=null&&v!=='')alguna=true}
+        if(alguna)filas.push(fila);
+        if((R-hi)%5000===0){if(aviso)aviso(`Leyendo ${f.name}: ${R-hi} filas…`);await pausa()}}
+      out.push({archivo:f.name,hoja:sn,cab:keep.map(k=>cab[k]==null?'':cab[k]),filas});break}
+  }
   return out;
 }
 function tipoTabla(t){const n=t.cab.map(norm);
@@ -2624,26 +2680,49 @@ function combinarOficial(tablas){
   return {nuevo:{hoja:base.hoja,cab,filas},info};
 }
 
-async function prepararActualizacion(files){files=[...(files.length!=null?files:[files])];const file={name:files.map(f=>f.name).join(' + ')};
+let actLeido=null;
+async function prepararActualizacion(files,opts){files=[...(files.length!=null?files:[files])];const file={name:files.map(f=>f.name).join(' + ')};
   const box=$('actCuerpo');
   if(!mcp||fuente!=='gsheet'){box.innerHTML='<p class="note late">Para actualizar el padrón, la aplicación debe estar conectada a Google Sheets.</p>';return}
   if(typeof contarCola==='function'&&await contarCola()){box.innerHTML='<p class="note late">Primero envía los cambios pendientes («Enviar pendientes» arriba) y luego actualiza el padrón.</p>';return}
   if(!navigator.onLine){box.innerHTML='<p class="note late">Necesitas señal de internet para actualizar el padrón.</p>';return}
   box.innerHTML='<p class="note">Leyendo el Excel nuevo y tu padrón actual…</p>';
   try{
-    const tablas=await leerTablas(files);
+    let nuevo,infoUnion;
+    if(opts&&opts.leido){({nuevo,infoUnion}=opts.leido)}
+    else{
+    const tablas=await leerTablas(files,m=>{box.innerHTML='<p class="note">'+esc(m)+'</p>'});
     if(!tablas.length){box.innerHTML='<p class="note late">No encontré en el Excel una fila de encabezados con la columna CODIGO DE HOGAR (o CODIGOHOGAR).</p>';return}
+    box.innerHTML='<p class="note">Uniendo las listas…</p>';await pausa();
     const comb=combinarOficial(tablas);
     if(comb.error){box.innerHTML='<p class="note late">'+comb.error+'</p>';return}
-    let nuevo=comb.nuevo;const infoUnion=comb.info;
+    nuevo=comb.nuevo;infoUnion=comb.info;
     if(!nuevo){box.innerHTML='<p class="note late">No encontré en el Excel una fila de encabezados con la columna CODIGO DE HOGAR (o COD HOG).</p>';return}
     {const nc=nuevo.cab.map(norm),ix=n=>nc.indexOf(norm(n));
       const unir=(destino,partes)=>{const js=partes.map(ix);if(nc.includes(norm(destino))||js.some(j=>j<0))return false;nuevo.cab=nuevo.cab.concat([destino]);nuevo.filas.forEach(f=>f.push(js.map(j=>txt(f[j])).filter(Boolean).join(' ')));nc.push(norm(destino));return true};
       if(mapaCols(nuevo.cab).tit<0)unir('APELLIDOS Y NOMBRES DEL TITULAR',['PATERNO_TITULAR','MATERNO_TITULAR','NOMBRES_TITULAR']);
       if(mapaCols(nuevo.cab).mo<0)unir('APELLIDOS Y NOMBRES DEL MO O MH',['APPATERNO_MO','APMATERNO_MO','NOMBRE_MO']);}
-    const id=idDe($('gsId').value),hoja=colsGS.hoja;
-    const [ra,rc]=await Promise.all([mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ20000`},{cache:false}),mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I50000'},{cache:false})]);
+    }
+    // elegir distritos (el padrón oficial trae toda la unidad territorial)
+    {const iD=mapaCols(nuevo.cab).dist;
+      if(iD>=0){const cnt=new Map();for(const f of nuevo.filas){const d=txt(f[iD]).toUpperCase()||'(SIN DISTRITO)';cnt.set(d,(cnt.get(d)||0)+1)}
+        if(opts&&opts.dist){const sel=new Set(opts.dist);nuevo={...nuevo,filas:nuevo.filas.filter(f=>sel.has(txt(f[iD]).toUpperCase()||'(SIN DISTRITO)'))}}
+        else if(cnt.size>1){
+          const mios=new Set([...hogares.values()].map(H=>txt(H.dist).toUpperCase()).filter(Boolean));
+          actLeido={files,nuevo,infoUnion};
+          const lista=[...cnt].sort((x,y)=>x[0].localeCompare(y[0]));
+          box.innerHTML=`<div class="card" style="margin:0"><b>El Excel trae ${lista.length} distritos (${nuevo.filas.length} filas).</b> Marca solo los distritos que trabajas tú; los demás no se guardan en tu hoja.
+            <div class="dist-lista">${lista.map(([d,n])=>`<label class="chk"><input type="checkbox" class="actDist" value="${esc(d)}" ${mios.has(d)?'checked':''}> ${esc(d)} <span class="est">(${n})</span></label>`).join('')}</div>
+            <div class="row" style="margin-top:10px"><button class="sm" id="actDistOk">Continuar con los distritos marcados</button><button class="sm sec" id="actCancelar">Cancelar</button></div></div>`;
+          return}
+      }}
+    if(!nuevo.filas.length){box.innerHTML='<p class="note late">No quedó ninguna fila con los distritos elegidos.</p>';return}
+    box.innerHTML='<p class="note">Comparando con tu padrón actual…</p>';await pausa();
+    const id=idDe($('gsId').value),hojaNueva=!colsGS,hoja=colsGS?colsGS.hoja:'Hoja1';
+    let ra={payload:{values:[PESTANAS.Hoja1]}},rc={payload:{values:[]}};
+    if(!hojaNueva)[ra,rc]=await Promise.all([mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ20000`},{cache:false}),mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I50000'},{cache:false}).catch(()=>({payload:{values:[]}}))]);
     const actual=(ra.payload&&ra.payload.values)||[];
+    if(hojaNueva)actual[0]=PESTANAS.Hoja1;
     const cab=actual[0]||[],C=mapaCols(cab),Cn=mapaCols(nuevo.cab),nCols=cab.length;
     if(C.hog<0){box.innerHTML='<p class="note late">Tu Hoja1 no tiene la columna CODIGO DE HOGAR.</p>';return}
     if(Cn.hog<0||Cn.dniTit<0){box.innerHTML='<p class="note late">El Excel nuevo debe tener CODIGO DE HOGAR y DNI DEL TITULAR.</p>';return}
@@ -2705,7 +2784,7 @@ async function prepararActualizacion(files){files=[...(files.length!=null?files:
       return hogAgreg.has(hog)||hog.startsWith('NUEVO-')||agregados.has(claveNom(r,C))});
     const salieron=sinUsar.filter(r=>!deCampo.includes(r)&&!(esTitSolo(r)&&primeraNueva.has(recod.get(txt(r[C.hog]))||txt(r[C.hog]))));
     for(let i=0;i<deCampo.length;i++){const n=recod.get(txt(deCampo[i][C.hog]));const c=deCampo[i].slice();if(n)c[C.hog]=n;const ref=primeraNueva.get(txt(c[C.hog]));if(ref)for(const kk of HK)if(txt(ref[C[kk]]))c[C[kk]]=ref[C[kk]];deCampo[i]=c}
-    actPlan={id,hoja,cab,C,nCols,formula,salida,conflictos,deCampo,salieron,actual,conserv,porDni,recod,titSolo,sinColumna,infoUnion,file:file.name,
+    actPlan={id,hoja,cab,C,nCols,formula,salida,conflictos,deCampo,salieron,actual,conserv,porDni,recod,titSolo,sinColumna,infoUnion,hojaNueva,file:file.name,
       hogNuevos:[...nuevosH].filter(h=>!viejosH.has(h)&&![...recod.values()].includes(h)),hogSalen:[...viejosH].filter(h=>!nuevosH.has(h)&&!recod.has(h)&&!hogAgreg.has(h)&&!h.startsWith('NUEVO-'))};
     pintarPlan();
   }catch(e){box.innerHTML='<p class="note late">No se pudo leer: '+esc(e.message||msgError(e))+'</p>'}
@@ -2722,6 +2801,7 @@ function pintarPlan(){
     </div>
     <p class="note" style="margin-top:10px"><b>Se conserva automáticamente:</b> fotos, visitas, alertas, carnet de vacunas y CRED, reuniones, notificaciones de CSE e historial (están en sus propias pestañas), además de ${P.conserv.cel} celulares, ${P.conserv.geo} georreferencias y ${P.conserv.fpp} fechas probables de parto que el padrón nuevo no traía.</p>
     ${P.recod.size?`<p class="note"><b>${P.recod.size} hogar(es) cambiaron de código</b> y se reconocieron por DNI (${P.porDni} persona(s)). Sus fotos, visitas, alertas, carnets y reuniones pasan al código nuevo: ${[...P.recod].slice(0,8).map(([a,b])=>esc(a)+' → '+esc(b)).join(', ')}${P.recod.size>8?'…':''}</p>`:''}
+    ${P.hojaNueva?`<p class="note"><b>Tu hoja está vacía:</b> al confirmar, la app crea sola las pestañas (Hoja1, CAMBIOS, VISITAS, FOTOS, ATENCIONES, REUNIONES, LIDERES…) y escribe el padrón desde cero.</p>`:''}
     ${P.infoUnion?`<p class="note">${P.infoUnion}</p>`:''}
     ${P.sinColumna.length?`<p class="note"><b>El Excel nuevo no trae ${P.sinColumna.length} columna(s)</b>: se conserva lo que ya tenías en ${P.sinColumna.slice(0,12).map(esc).join(', ')}${P.sinColumna.length>12?'…':''}.</p>`:''}
     ${P.titSolo.length?`<p class="note">Se conservan ${P.titSolo.length} fila(s) de titular (fecha de nacimiento, CSE, celulares) con los datos de su hogar.</p>`:''}
@@ -2747,13 +2827,15 @@ async function ejecutarActualizacion(btn){
     if(usarMio)for(const x of P.conflictos)x.row[x.i]=x.mio;
     const extra=[...P.titSolo,...P.deCampo,...(conservarSal?P.salieron:[])].map(r=>{const row=new Array(P.nCols).fill('');for(let i=0;i<P.nCols;i++)row[i]=P.formula.has(i)?null:(r[i]==null?'':String(r[i]));return row});
     const datos=[...P.salida,...extra].map(r=>r.map((v,i)=>P.formula.has(i)?null:(typeof v==='string'?celdaGS(v):v)));
+    await asegurarPestanas(P.id,est);
     // 1) respaldo
-    const d=new Date(),nombre=`RESPALDO PADRON ${iso(d)} ${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
-    est.textContent='1/4 Creando la copia de respaldo…';
-    await mcp.callTool(GS,'update_spreadsheet',{spreadsheetId:P.id,requests:[{addSheet:{properties:{title:nombre,gridProperties:{rowCount:Math.max(P.actual.length+10,100),columnCount:Math.max(P.nCols,26)}}}}]},{cache:false});
+    const d=new Date(),nombre=P.hojaNueva?'(hoja nueva, sin respaldo)':`RESPALDO PADRON ${iso(d)} ${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
     const q=s=>`'${s.replace(/'/g,"''")}'`;
+    if(!P.hojaNueva){est.textContent='1/4 Creando la copia de respaldo…';
+    await mcp.callTool(GS,'update_spreadsheet',{spreadsheetId:P.id,requests:[{addSheet:{properties:{title:nombre,gridProperties:{rowCount:Math.max(P.actual.length+10,100),columnCount:Math.max(P.nCols,26)}}}}]},{cache:false});
     for(let i=0;i<P.actual.length;i+=500){const bloque=P.actual.slice(i,i+500).map(r=>{const a=new Array(P.nCols).fill('');(r||[]).forEach((v,j)=>{if(j<P.nCols)a[j]=v==null?'':celdaGS(String(v))});return a});
-      await mcp.callTool(GS,'update_values',{spreadsheetId:P.id,range:`${q(nombre)}!A${i+1}`,values:bloque},{cache:false})}
+      await mcp.callTool(GS,'update_values',{spreadsheetId:P.id,range:`${q(nombre)}!A${i+1}`,values:bloque},{cache:false})}}
+    if(P.hojaNueva)colsGS={hoja:'Hoja1',C:P.C,n:P.nCols};
     // 2) limpiar filas que sobran (sin tocar las columnas de la fórmula)
     est.textContent='2/4 Preparando Hoja1…';
     const fin=Math.max(P.actual.length,datos.length+1)+5,ini=datos.length+2;
@@ -2768,14 +2850,15 @@ async function ejecutarActualizacion(btn){
     for(const [a,b] of P.recod)recodHog.set(a,b);
     await mcp.callTool(GS,'append_values',{spreadsheetId:P.id,range:'CAMBIOS!A1',values:[[ahoraTxt(),'','','','','',MARCA,'',`${new Set(P.salida.map(r=>txt(r[C.hog]))).size} hogares · archivo ${P.file} · respaldo «${nombre}» · ${P.conflictos.length} diferencias (${usarMio?'se mantuvieron mis correcciones':'se usó el padrón nuevo'})`]]},{cache:false});
     actPlan=null;
-    $('actCuerpo').innerHTML=`<p class="note"><span class="ok">Padrón actualizado.</span> Respaldo guardado en la pestaña «${esc(nombre)}». Tus fotos, visitas, alertas, carnets y reuniones siguen vinculados por código de hogar.</p>`;
+    $('actCuerpo').innerHTML=`<p class="note"><span class="ok">Padrón actualizado.</span> ${P.hojaNueva?'Se crearon las pestañas de tu hoja.':`Respaldo guardado en la pestaña «${esc(nombre)}».`} Tus fotos, visitas, alertas, carnets y reuniones siguen vinculados por código de hogar.</p>`;
     infDatos=null;await cargarGS();
   }catch(e){est.innerHTML='<span class="late">Se detuvo: '+esc(msgError(e))+'. Tu padrón anterior está en la pestaña de respaldo; revisa Hoja1 antes de volver a intentar.</span>';btn.disabled=false;$('actCancelar').disabled=false}
 }
 document.addEventListener('change',e=>{if(e.target.id==='actArchivo'&&e.target.files.length)prepararActualizacion(e.target.files)});
 document.addEventListener('click',e=>{
   if(e.target.id==='actConfirmar')ejecutarActualizacion(e.target);
-  else if(e.target.id==='actCancelar'){actPlan=null;$('actCuerpo').innerHTML='';$('actArchivo').value=''}
+  else if(e.target.id==='actDistOk'){const sel=[...document.querySelectorAll('.actDist:checked')].map(x=>x.value);if(!sel.length){e.target.textContent='Marca al menos un distrito';return}const L=actLeido;if(L)prepararActualizacion(L.files,{leido:L,dist:sel})}
+  else if(e.target.id==='actCancelar'){actPlan=null;actLeido=null;$('actCuerpo').innerHTML='';$('actArchivo').value=''}
 });
 
 // ---------- pestañas ----------
