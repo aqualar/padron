@@ -75,7 +75,7 @@ button.act-btn{background:#2e9b5e}
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 25</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 28</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -384,7 +384,7 @@ button.act-btn{background:#2e9b5e}
     <div class="grupo-h">Persona y estudios</div>
     <div class="fil-grid">
       <label>Tipo<select id="fiTipo"><option value="">Todos</option><option value="TIT">Titular</option><option value="MO">Miembro objetivo (MO)</option><option value="MH">Miembro de hogar (MH)</option><option value="VER">Por verificar</option></select></label>
-      <label>Nivel educativo<select id="fiNivel"><option value="">Todos</option><option>PRONOEI</option><option>JARDÍN</option><option>PRIMARIA</option><option>SECUNDARIA</option><option value="__sin">Sin nivel registrado</option></select></label>
+      <label>Nivel educativo<select id="fiNivel"><option value="">Todos</option><option>PRONOEI</option><option>JARDÍN</option><option>PRIMARIA</option><option>SECUNDARIA</option><option>CEBA</option><option>EDUCACIÓN ESPECIAL</option><option value="__sin">Sin nivel registrado</option></select></label>
       <label>Grado<select id="fiGrado"><option value="">Todos</option></select></label>
       <label>IIEE<select id="fiIe"></select></label>
     </div>
@@ -457,7 +457,7 @@ button.act-btn{background:#2e9b5e}
   <div class="card" style="border-color:var(--acc)">
     <h2 class="tint-h">Actualizar padrón (recomendado)</h2>
     <p class="note" style="margin-top:-4px">Carga el Excel del padrón nuevo. La aplicación lo une con tu padrón actual por <b>código de hogar y DNI</b>, <b>conserva tu trabajo de campo</b> y te muestra las diferencias <b>antes de guardar</b>. Hace una copia de respaldo y marca «Excel cargado» sola.</p>
-    <label>Excel del padrón nuevo<input type="file" id="actArchivo" accept=".xlsx,.xls,.csv"></label>
+    <label>Excel del padrón nuevo <span class="est">(puedes elegir las 3 listas oficiales juntas: miembros objetivo, titulares y celulares)</span><input type="file" id="actArchivo" accept=".xlsx,.xls,.csv" multiple></label>
     <div id="actCuerpo" style="margin-top:10px"></div>
   </div>
   <div id="infCuerpo"></div>
@@ -575,15 +575,15 @@ const edadTxt=(fn,ref)=>{const e=edad(fn,ref);return e?`${e.a} a ${e.m} m ${e.d}
 
 // ---------- columnas ----------
 const ALIAS={
-  n:['N°','N','NRO'],dist:['DIST','DISTRITO'],cp:['CENTRO_POBLADO','CENTRO POBLADO'],hog:['COD HOG','CODIGO DE HOGAR','COD_HOG'],
-  dniTit:['DNI_TIT','DNI DEL TITULAR'],tit:['Apellidos y Nombres TIT','APELLIDOS Y NOMBRES DEL TITULAR'],
+  n:['N°','N','NRO'],dist:['DIST','DISTRITO'],cp:['CENTRO_POBLADO','CENTRO POBLADO'],hog:['COD HOG','CODIGO DE HOGAR','COD_HOG','CODIGOHOGAR','CODIGO_HOGAR'],
+  dniTit:['DNI_TIT','DNI DEL TITULAR','DNI_TITULAR'],tit:['Apellidos y Nombres TIT','APELLIDOS Y NOMBRES DEL TITULAR'],
   dni:['DNI_MO','DNI DEL MO'],mo:['Apellidos y Nombres MO MH','APELLIDOS Y NOMBRES DEL MO O MH'],
   fn:['FN_MO','FECHA DE NACIMIENTO DEL MO O MH'],eess:['EESS_MO','ESTABLECIMIENTO DE SALUD'],
   ie:['IIEE_MO','INSTITUCION EDUCATIVA DEL MO'],nivel:['MODALIDAD_ESTUDIO_MO','NIVEL'],grado:['GRADO_MO','GRADO'],sec:['SECCION_MO','SECCION'],
   gest:['INDI_GESTANTE_MO'],hc:['HIST_CLINICA_MO','HISTORIA CLINICA'],sis:['CODIGO_SIS','SIS'],
-  fnTit:['FN_TITULAR','FECHA DE NACIMIENTO DEL LA TITULAR','FECHA DE NACIMIENTO DE LA TITULAR'],cse:['HOGAR_CSE_VIGENCIA_FIN','CSE','CSE FIN','FIN CSE','FECHA FIN CSE'],cseIni:['HOGAR_CSE_VIGENCIA_INICIO','CSE INICIO','INICIO CSE','FECHA INICIO CSE'],
+  fnTit:['FN_TITULAR','FECHA DE NACIMIENTO DEL LA TITULAR','FECHA DE NACIMIENTO DE LA TITULAR'],cse:['HOGAR_CSE_VIGENCIA_FIN','CSE','CSE FIN','FIN CSE','FECHA FIN CSE'],cseIni:['HOGAR_CSE_VIGENCIA_INI','HOGAR_CSE_VIGENCIA_INICIO','CSE INICIO','INICIO CSE','FECHA INICIO CSE'],
   lat:['NU_LATITUD_PGH'],lon:['NU_LONGITUD_PGH'],com:['COMUNIDAD'],cel:['CELULAR'],wa:['WHATSAPP'],celT:['CELULAR_TITULAR'],
-  cel2:['CELULAR 2','CELULAR_2'],cel3:['CELULAR 3','CELULAR_3'],cita:['PROXIMA_CITA','PROXIMA CITA'],fpp:['FECHA PROBABLE DE PARTO','FPP','FECHA_PROBABLE_PARTO'],tcita:['TIPO_CITA','TIPO CITA'],fur:['FUR']
+  cel2:['CELULAR 2','CELULAR_2'],cel3:['CELULAR 3','CELULAR_3'],cita:['PROXIMA_CITA','PROXIMA CITA'],fpp:['FECHA PROBABLE DE PARTO','FPP','FECHA_PROBABLE_PARTO','F_PROB_PARTO_MO'],tcita:['TIPO_CITA','TIPO CITA'],fur:['FUR']
 };
 const txt=v=>v==null?'':String(v).trim();
 const dniTxt=v=>{const s=txt(v);return /^\d{5,8}$/.test(s)?s.padStart(8,'0'):s};
@@ -611,7 +611,7 @@ $('file').addEventListener('change',e=>{
 function procesar(hojasData){
   regs=[];hogares=new Map();if(typeof recodProm!=='undefined')recodProm=null;if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;if(typeof visAlCargadas!=='undefined')visAlCargadas=false;if(typeof lidCargadas!=='undefined')lidCargadas=false;if(typeof actuCargadas!=='undefined')actuCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
   for(const {name,rows} of hojasData){
-    const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));
+    const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR','CODIGOHOGAR'].includes(norm(c))));
     if(hi<0)continue;hojas++;
     const h=rows[hi].map(norm),C={};
     for(const k in ALIAS)C[k]=h.findIndex(x=>ALIAS[k].some(a=>norm(a)===x));
@@ -867,12 +867,13 @@ const CAMPOS=[ // k: propiedad, col: alias de columna, l: etiqueta
   {k:'sec',col:'sec',l:'Sección',sel:'sec'}];
 
 // ---------- nivel / grado / sección ----------
-const NIVELES=['PRONOEI','JARDÍN','PRIMARIA','SECUNDARIA'];
+const NIVELES=['PRONOEI','JARDÍN','PRIMARIA','SECUNDARIA','CEBA','EDUCACIÓN ESPECIAL'];
 const ORD=['PRIMER','SEGUNDO','TERCER','CUARTO','QUINTO','SEXTO'];
-const GRADOS={PRONOEI:['3 AÑOS','4 AÑOS','5 AÑOS'],'JARDÍN':['3 AÑOS','4 AÑOS','5 AÑOS'],PRIMARIA:ORD.map(o=>o+' GRADO'),SECUNDARIA:ORD.slice(0,5).map(o=>o+' GRADO')};
+const GRADOS={PRONOEI:['3 AÑOS','4 AÑOS','5 AÑOS'],'JARDÍN':['3 AÑOS','4 AÑOS','5 AÑOS'],PRIMARIA:ORD.map(o=>o+' GRADO'),SECUNDARIA:ORD.slice(0,5).map(o=>o+' GRADO'),CEBA:ORD.slice(0,4).map(o=>o+' GRADO'),'EDUCACIÓN ESPECIAL':['3 AÑOS','4 AÑOS','5 AÑOS',...ORD.map(o=>o+' GRADO')]};
 const SECCIONES=['A','B','C','D','E','F','ÚNICA'];
 function nivelNorm(v){const n=norm(v);if(!n)return '';
-  if(n.includes('PRONOEI'))return 'PRONOEI';if(n.includes('SECUNDARIA'))return 'SECUNDARIA';if(n.includes('PRIMARIA'))return 'PRIMARIA';
+  if(n.includes('CEBA')||n.includes('ALTERNATIVA'))return 'CEBA';if(n.includes('ESPECIAL')||n.includes('CEBE')||n.includes('PRITE'))return 'EDUCACIÓN ESPECIAL';
+  if(n.includes('PRONOEI')||n.includes('NOESCOLARIZAD'))return 'PRONOEI';if(n.includes('SECUNDARIA'))return 'SECUNDARIA';if(n.includes('PRIMARIA'))return 'PRIMARIA';
   if(n.includes('JARDIN')||n.includes('INICIAL'))return 'JARDÍN';return null}
 function gradoNorm(v,nivel){const n=norm(v);if(!n)return '';
   let m=n.match(/([345])ANOS/);if(m)return m[1]+' AÑOS';
@@ -2566,24 +2567,80 @@ function valCelda(k,v){
   if(v==null||v==='')return '';
   if(FECHA_KEYS.has(k)){const f=v instanceof Date?v:parseFecha(v,k==='cse'||k==='fpp');return f?fmt(f):String(v)}
   if(k==='dni'||k==='dniTit')return dniTxt(v);
+  if(k==='nivel')return nivelNorm(v)||String(v).trim();
   if(k==='cel'||k==='cel2'||k==='cel3'||k==='celT'||k==='wa')return tel(v)||txt(v);
   if(v instanceof Date)return fmt(v);
   return txt(v);
 }
-function mapaCols(headers){const h=headers.map(norm),C={};for(const k in ALIAS)C[k]=h.findIndex(x=>ALIAS[k].some(a=>norm(a)===x));return C}
+function mapaCols(headers){const h=headers.map(norm),C={};for(const k in ALIAS){C[k]=-1;for(const a of ALIAS[k]){const i=h.indexOf(norm(a));if(i>=0){C[k]=i;break}}}return C}
 const claveFila=(r,C)=>{const hog=txt(r[C.hog]),dni=C.dni>=0?dniTxt(r[C.dni]):'',nom=C.mo>=0?norm(r[C.mo]):'';return dni?`${hog}|D${dni}`:nom?`${hog}|N${nom}`:`${hog}|TIT`};
 const claveNom=(r,C)=>`${txt(r[C.hog])}|N${C.mo>=0?norm(r[C.mo]):''}`;
-async function prepararActualizacion(file){
+// ---------- unir las 3 listas oficiales ----------
+async function leerTablas(files){
+  const out=[];
+  for(const f of files){const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+    for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});
+      const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR','CODIGOHOGAR'].includes(norm(c))));
+      if(hi>=0){out.push({archivo:f.name,hoja:sn,cab:rows[hi].map(c=>c==null?'':c),filas:rows.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''))});break}}}
+  return out;
+}
+function tipoTabla(t){const n=t.cab.map(norm);
+  if(n.includes('APPATERNOMO')||n.includes('DNIMO')||n.includes('NOMBREMO'))return 'mo';
+  if(n.includes('FNTITULAR')||n.includes('HOGARCSEVIGENCIAFIN')||n.includes('NULATITUDPGH')&&!n.includes('DNIMO'))return 'tit';
+  if(n.includes('CELULAR')&&n.length<=8)return 'cel';
+  return 'trabajo';
+}
+function combinarOficial(tablas){
+  const por={};for(const t of tablas)(por[tipoTabla(t)]=por[tipoTabla(t)]||[]).push(t);
+  if(!por.mo&&!por.tit&&!por.cel)return {nuevo:tablas[0],info:''};
+  if(!por.mo&&por.trabajo)return {nuevo:por.trabajo[0],info:''};
+  if(!por.mo)return {error:'Falta la lista de miembros objetivo (la que tiene DNI_MO, APPATERNO_MO, FN_MO…). Elige también ese Excel.'};
+  const base=por.mo[0],nc=base.cab.map(norm),ix=(cab,n)=>cab.map(norm).indexOf(norm(n));
+  const iHog=ix(base.cab,'CODIGOHOGAR')>=0?ix(base.cab,'CODIGOHOGAR'):base.cab.map(norm).findIndex(x=>['CODHOG','CODIGODEHOGAR'].includes(x));
+  const kHog=v=>txt(v).replace(/^0+(?=\d)/,'');
+  // datos de hogar desde la lista de titulares
+  const titH=new Map(),EXTRA=['FN_TITULAR','HOGAR_CSE_VIGENCIA_INI','HOGAR_CSE_VIGENCIA_FIN','NU_LATITUD_PGH','NU_LONGITUD_PGH','CELULAR_TITULAR'];
+  let filasTit=[];
+  if(por.tit){const t=por.tit[0],h=t.cab.map(norm).findIndex(x=>['CODIGOHOGAR','CODHOG','CODIGODEHOGAR'].includes(x));
+    const cols=EXTRA.map(n=>ix(t.cab,n));
+    for(const f of t.filas){const k=kHog(f[h]);if(!k)continue;titH.set(k,{vals:cols.map(j=>j>=0?f[j]:null),fila:f,t})}}
+  // celulares
+  const celH=new Map(),celD=new Map();
+  if(por.cel){const t=por.cel[0],n=t.cab.map(norm),h=n.findIndex(x=>['CODIGODEHOGAR','CODIGOHOGAR','CODHOG'].includes(x)),d=n.findIndex(x=>x==='DNI'||x==='DNITITULAR'),c=n.findIndex(x=>x==='CELULAR');
+    for(const f of t.filas){const cel=tel(f[c]);if(!cel)continue;if(h>=0&&kHog(f[h])&&!celH.has(kHog(f[h])))celH.set(kHog(f[h]),cel);if(d>=0&&dniTxt(f[d])&&!celD.has(dniTxt(f[d])))celD.set(dniTxt(f[d]),cel)}}
+  const cab=base.cab.concat(EXTRA,['CELULAR']);
+  const iDT=ix(base.cab,'DNI_TITULAR');
+  const ext=(f)=>{const k=kHog(f[iHog]),T=titH.get(k),dt=iDT>=0?dniTxt(f[iDT]):'';
+    const vals=T?T.vals.slice():EXTRA.map(()=>null);
+    const cel=celH.get(k)||(dt&&celD.get(dt))||tel(T&&T.vals[5])||null;return vals.concat([cel])};
+  const filas=base.filas.map(f=>{const r=f.slice();while(r.length<base.cab.length)r.push(null);return r.concat(ext(r))});
+  // hogares que están en titulares pero sin miembros objetivo
+  const conMO=new Set(base.filas.map(f=>kHog(f[iHog])));let sinMO=0;
+  for(const [k,T] of titH){if(conMO.has(k))continue;sinMO++;const r=new Array(base.cab.length).fill(null);
+    for(let j=0;j<base.cab.length;j++){const jj=ix(T.t.cab,base.cab[j]);if(jj>=0&&!/_MO$|^NOMBRE_MO$/.test(String(base.cab[j])))r[j]=T.fila[jj]}
+    r[iHog]=T.fila[T.t.cab.map(norm).findIndex(x=>['CODIGOHOGAR','CODHOG','CODIGODEHOGAR'].includes(x))];filas.push(r.concat(ext(r)))}
+  const conTit=filas.filter(r=>titH.has(kHog(r[iHog]))).length,conCel=filas.filter(r=>r[cab.length-1]).length;
+  const info=`Se unieron ${tablas.length} lista(s): miembros objetivo (${base.filas.length} filas)${por.tit?`, titulares (${titH.size} hogares${sinMO?`, ${sinMO} sin miembros objetivo`:''})`:' — <span class="late">falta la lista de titulares (CSE, fecha de nacimiento, georreferencia)</span>'}${por.cel?`, celulares (${celH.size||celD.size} números)`:' — <span class="late">falta la lista de celulares</span>'}. ${conCel} fila(s) con celular.`;
+  return {nuevo:{hoja:base.hoja,cab,filas},info};
+}
+
+async function prepararActualizacion(files){files=[...(files.length!=null?files:[files])];const file={name:files.map(f=>f.name).join(' + ')};
   const box=$('actCuerpo');
   if(!mcp||fuente!=='gsheet'){box.innerHTML='<p class="note late">Para actualizar el padrón, la aplicación debe estar conectada a Google Sheets.</p>';return}
   if(typeof contarCola==='function'&&await contarCola()){box.innerHTML='<p class="note late">Primero envía los cambios pendientes («Enviar pendientes» arriba) y luego actualiza el padrón.</p>';return}
   if(!navigator.onLine){box.innerHTML='<p class="note late">Necesitas señal de internet para actualizar el padrón.</p>';return}
   box.innerHTML='<p class="note">Leyendo el Excel nuevo y tu padrón actual…</p>';
   try{
-    const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});
-    let nuevo=null;
-    for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:null});const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));if(hi>=0){nuevo={hoja:sn,cab:rows[hi],filas:rows.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''))};break}}
+    const tablas=await leerTablas(files);
+    if(!tablas.length){box.innerHTML='<p class="note late">No encontré en el Excel una fila de encabezados con la columna CODIGO DE HOGAR (o CODIGOHOGAR).</p>';return}
+    const comb=combinarOficial(tablas);
+    if(comb.error){box.innerHTML='<p class="note late">'+comb.error+'</p>';return}
+    let nuevo=comb.nuevo;const infoUnion=comb.info;
     if(!nuevo){box.innerHTML='<p class="note late">No encontré en el Excel una fila de encabezados con la columna CODIGO DE HOGAR (o COD HOG).</p>';return}
+    {const nc=nuevo.cab.map(norm),ix=n=>nc.indexOf(norm(n));
+      const unir=(destino,partes)=>{const js=partes.map(ix);if(nc.includes(norm(destino))||js.some(j=>j<0))return false;nuevo.cab=nuevo.cab.concat([destino]);nuevo.filas.forEach(f=>f.push(js.map(j=>txt(f[j])).filter(Boolean).join(' ')));nc.push(norm(destino));return true};
+      if(mapaCols(nuevo.cab).tit<0)unir('APELLIDOS Y NOMBRES DEL TITULAR',['PATERNO_TITULAR','MATERNO_TITULAR','NOMBRES_TITULAR']);
+      if(mapaCols(nuevo.cab).mo<0)unir('APELLIDOS Y NOMBRES DEL MO O MH',['APPATERNO_MO','APMATERNO_MO','NOMBRE_MO']);}
     const id=idDe($('gsId').value),hoja=colsGS.hoja;
     const [ra,rc]=await Promise.all([mcp.callTool(GS,'get_values',{spreadsheetId:id,range:`'${hoja.replace(/'/g,"''")}'!A1:AZ20000`},{cache:false}),mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'CAMBIOS!A1:I50000'},{cache:false})]);
     const actual=(ra.payload&&ra.payload.values)||[];
@@ -2592,7 +2649,8 @@ async function prepararActualizacion(file){
     if(Cn.hog<0||Cn.dniTit<0){box.innerHTML='<p class="note late">El Excel nuevo debe tener CODIGO DE HOGAR y DNI DEL TITULAR.</p>';return}
     const formula=new Set(cab.map((h,i)=>['ANOS','MESES','DIAS'].includes(norm(h))?i:-1).filter(i=>i>=0));
     const nCabN=nuevo.cab.map(norm);
-    const origen=cab.map((h,i)=>{if(formula.has(i))return -2;const k=Object.keys(ALIAS).find(k=>C[k]===i);if(k&&Cn[k]>=0)return Cn[k];const j=nCabN.indexOf(norm(h));return j});
+    const origen=cab.map((h,i)=>{if(formula.has(i))return -2;const k=Object.keys(ALIAS).find(k=>C[k]===i);if(k&&Cn[k]>=0)return Cn[k];const j=nCabN.indexOf(norm(h));return j>=0?j:-3});
+    const sinColumna=cab.filter((h,i)=>origen[i]===-3&&txt(h)).map(txt);
     const keyDe=i=>Object.keys(ALIAS).find(k=>C[k]===i);
     // cambios hechos en la app
     const cam=((rc.payload&&rc.payload.values)||[]).slice(1).filter(r=>r&&r[1]);
@@ -2617,7 +2675,7 @@ async function prepararActualizacion(file){
         const o=d?idxD.get(d):(!(C.mo>=0&&txt(row[C.mo]))&&dt?idxT.get(dt):null);
         if(o&&!usados.has(o)){old=o;if(txt(o[C.hog])!==txt(row[C.hog]))porDni++}}
       if(old&&txt(old[C.hog])!==txt(row[C.hog]))recod.set(txt(old[C.hog]),txt(row[C.hog]));
-      if(old){usados.add(old);
+      if(old){usados.add(old);origen.forEach((j,i)=>{if(j===-3&&!txt(row[i])&&old[i]!=null&&txt(old[i]))row[i]=old[i]});
         for(const kk of ['cel','wa','cel2','cel3','celT','fpp']){const i=C[kk];if(i>=0&&!txt(row[i])&&txt(old[i])){row[i]=valCelda(kk,old[i]);if(kk==='fpp')conserv.fpp++;else conserv.cel++}}
         if(C.lat>=0&&C.lon>=0&&(geoApp.has(txt(old[C.hog]))||!txt(row[C.lat]))&&txt(old[C.lat])&&txt(row[C.lat])!==txt(old[C.lat])){row[C.lat]=txt(old[C.lat]);row[C.lon]=txt(old[C.lon]);conserv.geo++}
         const hog=txt(old[C.hog]),esTitF=!txt(old[C.dni])&&!txt(old[C.mo]);
@@ -2631,12 +2689,23 @@ async function prepararActualizacion(file){
       }
       salida.push(row);
     }
+    const HK=['com','cel','wa','cel2','cel3','celT','lat','lon','cse','cseIni','fnTit'].filter(k=>C[k]>=0);
+    const geoAppN=new Set([...geoApp].map(h=>recod.get(h)||h));
+    {const hv=new Map();
+      for(const r of viejos){const h=recod.get(txt(r[C.hog]))||txt(r[C.hog]);if(!hv.has(h))hv.set(h,{});const o=hv.get(h);for(const k of HK)if(o[k]==null&&txt(r[C[k]]))o[k]=r[C[k]]}
+      for(const r of salida){const h=txt(r[C.hog]),o=hv.get(h);if(!o)continue;for(const k of HK){const i=C[k];if((k==='lat'||k==='lon')&&geoAppN.has(h)&&o[k]!=null){r[i]=o[k];continue}if(origen[i]>=0&&Cn[k]>=0)continue;if(!txt(r[i])&&o[k]!=null)r[i]=o[k]}
+        if(C.cel>=0&&o.cel!=null){const viejo=tel(o.cel),nuevoC=tel(r[C.cel]);if(viejo&&nuevoC&&viejo!==nuevoC){const libres=['cel2','cel3'].filter(k=>C[k]>=0);if(!libres.some(k=>tel(r[C[k]])===viejo)){const k=libres.find(k=>!txt(r[C[k]]));if(k)r[C[k]]=viejo}}}}}
     const nuevosH=new Set(salida.map(r=>txt(r[C.hog]))),viejosH=new Set(viejos.map(r=>txt(r[C.hog])));
     const sinUsar=viejos.filter(r=>!usados.has(r));
-    const deCampo=sinUsar.filter(r=>{const hog=txt(r[C.hog]);return hogAgreg.has(hog)||hog.startsWith('NUEVO-')||agregados.has(claveNom(r,C))});
-    const salieron=sinUsar.filter(r=>!deCampo.includes(r));
-    for(let i=0;i<deCampo.length;i++){const n=recod.get(txt(deCampo[i][C.hog]));if(n){const c=deCampo[i].slice();c[C.hog]=n;deCampo[i]=c}}
-    actPlan={id,hoja,cab,C,nCols,formula,salida,conflictos,deCampo,salieron,actual,conserv,porDni,recod,file:file.name,
+    const esTitSolo=r=>!(C.mo>=0&&txt(r[C.mo]))&&!(C.dni>=0&&txt(r[C.dni]));
+    const primeraNueva=new Map();salida.forEach(r=>{const h=txt(r[C.hog]);if(!primeraNueva.has(h))primeraNueva.set(h,r)});
+    const titSolo=[];
+    const deCampo=sinUsar.filter(r=>{const hog=txt(r[C.hog]);
+      if(esTitSolo(r)){const hn=recod.get(hog)||hog;const ref=primeraNueva.get(hn);if(ref){const c=r.slice();c[C.hog]=hn;for(const kk of ['dist','cp','dniTit','tit',...HK])if(C[kk]>=0&&txt(ref[C[kk]]))c[C[kk]]=ref[C[kk]];titSolo.push(c);return false}}
+      return hogAgreg.has(hog)||hog.startsWith('NUEVO-')||agregados.has(claveNom(r,C))});
+    const salieron=sinUsar.filter(r=>!deCampo.includes(r)&&!(esTitSolo(r)&&primeraNueva.has(recod.get(txt(r[C.hog]))||txt(r[C.hog]))));
+    for(let i=0;i<deCampo.length;i++){const n=recod.get(txt(deCampo[i][C.hog]));const c=deCampo[i].slice();if(n)c[C.hog]=n;const ref=primeraNueva.get(txt(c[C.hog]));if(ref)for(const kk of HK)if(txt(ref[C[kk]]))c[C[kk]]=ref[C[kk]];deCampo[i]=c}
+    actPlan={id,hoja,cab,C,nCols,formula,salida,conflictos,deCampo,salieron,actual,conserv,porDni,recod,titSolo,sinColumna,infoUnion,file:file.name,
       hogNuevos:[...nuevosH].filter(h=>!viejosH.has(h)&&![...recod.values()].includes(h)),hogSalen:[...viejosH].filter(h=>!nuevosH.has(h)&&!recod.has(h)&&!hogAgreg.has(h)&&!h.startsWith('NUEVO-'))};
     pintarPlan();
   }catch(e){box.innerHTML='<p class="note late">No se pudo leer: '+esc(e.message||msgError(e))+'</p>'}
@@ -2653,6 +2722,9 @@ function pintarPlan(){
     </div>
     <p class="note" style="margin-top:10px"><b>Se conserva automáticamente:</b> fotos, visitas, alertas, carnet de vacunas y CRED, reuniones, notificaciones de CSE e historial (están en sus propias pestañas), además de ${P.conserv.cel} celulares, ${P.conserv.geo} georreferencias y ${P.conserv.fpp} fechas probables de parto que el padrón nuevo no traía.</p>
     ${P.recod.size?`<p class="note"><b>${P.recod.size} hogar(es) cambiaron de código</b> y se reconocieron por DNI (${P.porDni} persona(s)). Sus fotos, visitas, alertas, carnets y reuniones pasan al código nuevo: ${[...P.recod].slice(0,8).map(([a,b])=>esc(a)+' → '+esc(b)).join(', ')}${P.recod.size>8?'…':''}</p>`:''}
+    ${P.infoUnion?`<p class="note">${P.infoUnion}</p>`:''}
+    ${P.sinColumna.length?`<p class="note"><b>El Excel nuevo no trae ${P.sinColumna.length} columna(s)</b>: se conserva lo que ya tenías en ${P.sinColumna.slice(0,12).map(esc).join(', ')}${P.sinColumna.length>12?'…':''}.</p>`:''}
+    ${P.titSolo.length?`<p class="note">Se conservan ${P.titSolo.length} fila(s) de titular (fecha de nacimiento, CSE, celulares) con los datos de su hogar.</p>`:''}
     ${P.deCampo.length?`<p class="note"><b>${P.deCampo.length} fila(s) que agregaste en campo</b> y no están en el padrón nuevo se mantienen al final: ${P.deCampo.slice(0,8).map(r=>esc(nombrePropio(nomFila(r)))).join(', ')}${P.deCampo.length>8?'…':''}</p>`:''}
     ${P.salieron.length?`<details><summary>${P.salieron.length} integrante(s) que ya no figuran en el padrón nuevo</summary><p class="note">Se quitan de Hoja1, pero quedan en la copia de respaldo. Sus fotos, visitas y carnet siguen guardados en sus pestañas.</p><ul>${P.salieron.slice(0,100).map(r=>`<li>${esc(nombrePropio(nomFila(r)))} · hogar ${esc(txt(r[C.hog]))}</li>`).join('')}</ul>
       <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink)"><input type="checkbox" id="actConservarSal" style="min-height:auto"> Conservarlos igual en Hoja1</label></details>`:''}
@@ -2673,7 +2745,7 @@ async function ejecutarActualizacion(btn){
   const usarMio=!document.querySelector('input[name="actConf"][value="nuevo"]:checked');
   try{
     if(usarMio)for(const x of P.conflictos)x.row[x.i]=x.mio;
-    const extra=[...P.deCampo,...(conservarSal?P.salieron:[])].map(r=>{const row=new Array(P.nCols).fill('');for(let i=0;i<P.nCols;i++)row[i]=P.formula.has(i)?null:(r[i]==null?'':String(r[i]));return row});
+    const extra=[...P.titSolo,...P.deCampo,...(conservarSal?P.salieron:[])].map(r=>{const row=new Array(P.nCols).fill('');for(let i=0;i<P.nCols;i++)row[i]=P.formula.has(i)?null:(r[i]==null?'':String(r[i]));return row});
     const datos=[...P.salida,...extra].map(r=>r.map((v,i)=>P.formula.has(i)?null:(typeof v==='string'?celdaGS(v):v)));
     // 1) respaldo
     const d=new Date(),nombre=`RESPALDO PADRON ${iso(d)} ${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
@@ -2700,7 +2772,7 @@ async function ejecutarActualizacion(btn){
     infDatos=null;await cargarGS();
   }catch(e){est.innerHTML='<span class="late">Se detuvo: '+esc(msgError(e))+'. Tu padrón anterior está en la pestaña de respaldo; revisa Hoja1 antes de volver a intentar.</span>';btn.disabled=false;$('actCancelar').disabled=false}
 }
-document.addEventListener('change',e=>{if(e.target.id==='actArchivo'&&e.target.files[0])prepararActualizacion(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='actArchivo'&&e.target.files.length)prepararActualizacion(e.target.files)});
 document.addEventListener('click',e=>{
   if(e.target.id==='actConfirmar')ejecutarActualizacion(e.target);
   else if(e.target.id==='actCancelar'){actPlan=null;$('actCuerpo').innerHTML='';$('actArchivo').value=''}
