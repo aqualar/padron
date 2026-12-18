@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Padrón de hogares – Familias y agenda</title>
+<title>HomeTrack – Padrón de hogares</title>
 <meta name="description" content="Herramienta que lee un padrón de hogares en Excel dentro del navegador. Busca una familia por el DNI de la titular y muestra a la titular, sus miembros objetivo y miembros de hogar con edad calculada al día, establecimiento de salud, institución educativa y hasta tres celulares. También muestra una agenda por día o semana de controles de crecimiento, vacunas y hierro según la edad, y descarga el Excel actualizado.">
 <meta name="theme-color" content="#0f6b5c">
 <link rel="manifest" href="manifest.webmanifest">
+<meta name="application-name" content="HomeTrack">
+<meta name="apple-mobile-web-app-title" content="HomeTrack">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -60,13 +62,20 @@
 .tag.lider{background:#fff4c2;color:#7a5a00;border:1px solid #e8c84a;font-weight:700}
 .form-lid{margin-top:10px;padding:10px;border:1px solid #e8c84a;border-radius:10px;background:#fffbea}
 .form-lid select,.form-lid input{width:100%}
+.card.hog-act{background:#e6f6ec;border:2px solid #2e9b5e}
+.banda-act{background:#2e9b5e;color:#fff;font-weight:700;padding:6px 12px;border-radius:8px;margin:-4px 0 12px;display:inline-block}
+button.act-btn{background:#2e9b5e}
+.res button.res-act{background:#e6f6ec;border:2px solid #2e9b5e}
+.tag-act{display:inline-block;background:#2e9b5e;color:#fff;font-size:12px;font-weight:700;padding:1px 8px;border-radius:999px;margin-left:6px}
+.h1-app{display:flex;align-items:center;gap:10px}
+.logo-app{width:36px;height:36px;border-radius:9px;background:#fff;padding:2px;box-sizing:border-box}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header>
   <div class="hdr">
-    <div><h1>Padrón de hogares</h1><p>Programa Juntos · funciona con y sin internet · <span id="verApp">versión 22</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 25</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -384,6 +393,7 @@
       <label>Gestantes<select id="fiGest"><option value="">Todos</option><option value="si">Solo gestantes</option><option value="fpp-r">Gestantes: ya pasó la fecha de parto</option><option value="fpp-n">Gestantes: 1 mes o menos</option><option value="fpp-v">Gestantes: más de 1 mes</option><option value="fpp-s">Gestantes: sin fecha de parto</option></select></label>
       <label>CSE del hogar<select id="fiCse"><option value="">Todos</option><option value="venc">Vencida</option><option value="por">Por vencer (90 días)</option><option value="vig">Vigente</option><option value="sin">Sin fecha</option></select></label>
       <label>Carnet de vacunas y CRED<select id="fiCarnet"><option value="">Todos</option><option value="faltan">Con atenciones que faltan</option><option value="norev">Carnet no revisado</option><option value="rev">Carnet revisado</option></select></label>
+      <label>Hogar actualizado<select id="fiActu"><option value="">Todos</option><option value="si">Actualizados</option><option value="no">No actualizados</option><option value="mes">Actualizados este mes</option></select></label>
       <label>Celular del hogar<select id="fiCel"><option value="">Todos</option><option value="con">Con celular</option><option value="sin">Sin celular</option></select></label>
       <label>Buscar nombre o DNI<input id="fiTexto" autocomplete="off"></label>
     </div>
@@ -599,7 +609,7 @@ $('file').addEventListener('change',e=>{
 });
 
 function procesar(hojasData){
-  regs=[];hogares=new Map();if(typeof recodProm!=='undefined')recodProm=null;if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;if(typeof visAlCargadas!=='undefined')visAlCargadas=false;if(typeof lidCargadas!=='undefined')lidCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
+  regs=[];hogares=new Map();if(typeof recodProm!=='undefined')recodProm=null;if(typeof notifCargadas!=='undefined')notifCargadas=false;if(typeof atencCargadas!=='undefined')atencCargadas=false;if(typeof reuCargadas!=='undefined')reuCargadas=false;if(typeof fotosCargadas!=='undefined')fotosCargadas=false;if(typeof visAlCargadas!=='undefined')visAlCargadas=false;if(typeof lidCargadas!=='undefined')lidCargadas=false;if(typeof actuCargadas!=='undefined')actuCargadas=false;const vistos=new Set();let hojas=0,dup=0;colsGS=null;
   for(const {name,rows} of hojasData){
     const hi=rows.findIndex(r=>r&&r.some(c=>['CODHOG','CODIGODEHOGAR'].includes(norm(c))));
     if(hi<0)continue;hojas++;
@@ -655,7 +665,8 @@ function buscar(){
   $('ficha').innerHTML='';
   if(!hs.length){res.innerHTML=`<p class="note">${qd.length>=4||qn.length>=3?'No se encontró ningún hogar.':'Sigue escribiendo…'}</p>`;return}
   if(hs.length===1){ficha(hs[0]);return}
-  res.innerHTML=hs.slice(0,25).map(H=>`<button data-h="${esc(H.hog)}"><span><b>${esc(H.tit)}</b> · DNI ${esc(H.dniTit)}</span><span class="est">${esc(H.cp||H.com)} · ${H.miembros.length} miembros</span></button>`).join('')+(hs.length>25?`<p class="note">${hs.length-25} resultados más: escribe más dígitos.</p>`:'');
+  if(typeof asegurarActu==='function')asegurarActu(()=>{if($('q').value.trim()&&!$('ficha').innerHTML.trim())buscar()});
+  res.innerHTML=hs.slice(0,25).map(H=>{const A=actualizados.get(H.hog);return `<button data-h="${esc(H.hog)}" class="${A?'res-act':''}"><span><b>${esc(H.tit)}</b> · DNI ${esc(H.dniTit)}${A?` <span class="tag-act">✔ Actualizado ${fmt(A)}</span>`:''}</span><span class="est">${esc(H.cp||H.com)} · ${H.miembros.length} miembros</span></button>`}).join('')+(hs.length>25?`<p class="note">${hs.length-25} resultados más: escribe más dígitos.</p>`:'');
 }
 const DIAS_AVISO=90;
 function cseEstado(H){
@@ -780,8 +791,10 @@ function ficha(H){
   const distintos=new Set(filasH.map(o=>o.celFila||''));
   const dniCount={};H.miembros.forEach(m=>{if(m.dni)dniCount[m.dni]=(dniCount[m.dni]||0)+1});
   const cels=[0,1,2].map(i=>{const t=H.tels[i]||'';return `<div class="cel"><input data-tel="${i}" inputmode="tel" maxlength="9" placeholder="Celular ${i+1}" value="${esc(t)}" aria-label="Celular ${i+1}">${t?`<a class="wa" href="https://wa.me/51${t}" target="_blank" rel="noopener">WhatsApp</a>`:'<span></span>'}</div>`}).join('');
+  const ACT=actuDe(H);if(actuQuitarConf&&actuQuitarConf!==H.hog)actuQuitarConf=null;
   $('ficha').innerHTML=`
-  <div class="card">
+  <div class="card ${ACT?'hog-act':''}">
+    ${ACT?`<div class="banda-act">✔ HOGAR ACTUALIZADO · ${fmt(ACT)}</div>`:''}
     <div class="ficha-top">
       <div>
         <span class="est">Titular del hogar</span>
@@ -794,7 +807,7 @@ function ficha(H){
           ${kv('Distrito',H.dist)}${kv('Centro poblado',H.cp)}${kv('Comunidad',H.com)}
           ${kv('EESS',ft.eess)}${kv('HCL',ft.hc)}${kv('SIS',ft.sis)}
         </div>
-        <div class="row" style="margin-top:12px"><button class="sm" id="titEditar">Editar datos de la titular</button>${lidForm===H.hog?'':lideres.has(H.hog)?'<button class="sm sec" id="lidAbrir">Cambiar sector de líder</button><button class="sm sec" id="lidQuitar">Quitar líder</button>':'<button class="sm" id="lidAbrir">★ Registrar líder</button>'}</div>
+        <div class="row" style="margin-top:12px"><button class="sm" id="titEditar">Editar datos de la titular</button>${ACT?'<button class="sm sec" id="actuQuitar">Quitar «actualizado»</button>':'<button class="sm act-btn" id="actuMarcar">✔ Hogar actualizado</button>'}${lidForm===H.hog?'':lideres.has(H.hog)?'<button class="sm sec" id="lidAbrir">Cambiar sector de líder</button><button class="sm sec" id="lidQuitar">Quitar líder</button>':'<button class="sm" id="lidAbrir">★ Registrar líder</button>'}</div>
         ${lidForm===H.hog?liderForm(H):''}
         <p class="note" id="titAviso" aria-live="polite">${H.avisoTit||''}</p>`}
         ${ubicHtml(H)}
@@ -982,6 +995,30 @@ async function registrar(H,o,esTit,hechos){
     return true;
   }catch(e){return false}
 }
+// ---------- Hogar actualizado ----------
+let actualizados=new Map(),actuCargadas=false,actuCargando=false,actuQuitarConf=null;
+async function cargarActualizados(){
+  if(!mcp||fuente!=='gsheet'){actuCargadas=true;return}
+  await cargarRecod();
+  try{const r=await mcp.callTool(GS,'get_values',{spreadsheetId:idDe($('gsId').value),range:'ACTUALIZADOS!A1:F20000'},{cache:false});
+    actualizados=new Map();
+    for(const row of ((r.payload&&r.payload.values)||[]).slice(1)){if(!row||!row[1])continue;const h=hogDe(row[1],row[2]),e=txt(row[5]).toUpperCase();
+      if(e==='ACTUALIZADO')actualizados.set(h,fechaHora(row[0])||new Date());else if(e==='QUITADO')actualizados.delete(h)}
+  }catch(e){}
+  actuCargadas=true;
+}
+function asegurarActu(despues){if(!actuCargadas&&!actuCargando&&fuente==='gsheet'){actuCargando=true;cargarActualizados().finally(()=>{actuCargando=false;despues()})}}
+function actuDe(H){asegurarActu(()=>{const X=hogares.get($('ficha').dataset.hog);if(X)ficha(X)});return actualizados.get(H.hog)||null}
+async function marcarActualizado(H,b,quitar){
+  if(!mcp||fuente!=='gsheet'){mostrarAviso('<span class="late">Para marcar hogares, la aplicación debe estar conectada a Google Sheets.</span>');return}
+  if(quitar&&actuQuitarConf!==H.hog){actuQuitarConf=H.hog;b.textContent='¿Seguro? Presiona otra vez';return}
+  b.disabled=true;if(typeof ultimaCola!=='undefined')ultimaCola=false;
+  try{await mcp.callTool(GS,'append_values',{spreadsheetId:idDe($('gsId').value),range:'ACTUALIZADOS!A1',values:[[ahoraTxt(),H.hog,celdaGS(H.dniTit),H.tit,H.cp||H.com||'',quitar?'QUITADO':'ACTUALIZADO']]},{cache:false});
+    if(quitar)actualizados.delete(H.hog);else actualizados.set(H.hog,new Date());actuQuitarConf=null;
+    mostrarAviso(quitar?'Se quitó la marca de <b>hogar actualizado</b>.':'<b>✔ Hogar actualizado.</b> Quedó marcado con la fecha de hoy.');ficha(H);
+  }catch(e){b.disabled=false;mostrarAviso('<span class="late">'+esc(msgError(e))+'</span>')}
+}
+
 // ---------- Líderes ----------
 let lideres=new Map(),lidCargadas=false,lidCargando=false,lidForm=null,lidConf=null,lidQuitarConf=null;
 const LID_TIPOS=['Centro poblado','Barrio','Sector','Comunidad'];
@@ -1054,6 +1091,8 @@ $('ficha').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.id==='titEditar'||b.dataset.edit==='-1'){editando=null;editTit=H.hog;confTit=false;ficha(H);window.scrollTo(0,0);const f=$('ficha').querySelector('.form-tit input');if(f)f.focus();return}
   if(b.id==='titCancelar'){editTit=null;ficha(H);return}
+  if(b.id==='actuMarcar'){marcarActualizado(H,b,false);return}
+  if(b.id==='actuQuitar'){marcarActualizado(H,b,true);return}
   if(b.id==='lidAbrir'){lidForm=H.hog;lidConf=null;ficha(H);const f=$('lidSector');if(f)f.focus();return}
   if(b.id==='lidCancelar'){lidForm=null;lidConf=null;ficha(H);return}
   if(b.id==='lidGuardar'){guardarLider(H,b);return}
@@ -1773,6 +1812,7 @@ async function cargarGS(){
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ASISTENCIA!A1:I100000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'FOTOS!A1:F5000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'LIDERES!A1:H5000'}).catch(()=>{});
+      mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ACTUALIZADOS!A1:F20000'}).catch(()=>{});
       mcp.callTool('Google Drive','search_files',{query:"parentId = '1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-'"}).catch(()=>{});
     }
     $('gsInfo').innerHTML=`<span class="ok">Hoja leída.</span> Los celulares que guardes en una ficha se escriben en la hoja.`+(falt&&falt.length?' <span class="late">Faltan las columnas CELULAR 2 / CELULAR 3: agrégalas en la hoja para guardar más de un número.</span>':'');
@@ -2437,6 +2477,7 @@ function filtrar(){
     if(needCarnet){if(p.esTit||!p.fn||edad(p.fn).a>=12)return false;const dn=atenc.get(idNino(o));
       if(needCarnet==='norev'&&dn&&dn.rev)return false;if(needCarnet==='rev'&&!(dn&&dn.rev))return false;
       if(needCarnet==='faltan'&&!eventosNino(o).some(x=>x.est==='falta'))return false}
+    const fa=v('fiActu');if(fa){const d=actualizados.get(H.hog);if(fa==='si'&&!d)return false;if(fa==='no'&&d)return false;if(fa==='mes'&&!(d&&d.getMonth()===t.getMonth()&&d.getFullYear()===t.getFullYear()))return false}
     const vs=v('fiVis');if(vs){const lst=visitasHog.get(H.hog)||[],hace30=addDays(t,-30),vd=parseFecha(v('fiVisDesde')),vh=parseFecha(v('fiVisHasta'));
       const enRango=lst.some(f=>(!vd||f>=vd)&&(!vh||f<addDays(vh,1)));
       if(vs==='si'&&!lst.length)return false;if(vs==='no'&&lst.length)return false;
@@ -2455,6 +2496,7 @@ function pintarFiltro(){
   if(!hogares.size){$('fiN').textContent='0';$('fiNh').textContent='Carga el padrón primero.';return}
   if($('fiCarnet').value&&!atencCargadas&&!atencCargando&&fuente==='gsheet'){atencCargando=true;cargarAtenc().finally(()=>{atencCargando=false;pintarFiltro()})}
   if(!visAlCargadas&&!visAlCargando&&fuente==='gsheet'){visAlCargando=true;cargarVisAl().finally(()=>{visAlCargando=false;pintarFiltro()})}
+  asegurarActu(pintarFiltro);
   filUlt=filtrar();const hs=new Set(filUlt.map(p=>p.H.hog));
   $('fiN').textContent=filUlt.length;$('fiNtxt').textContent=filUlt.length===1?'persona':'personas';
   $('fiNh').textContent=`de ${hs.size} hogar${hs.size===1?'':'es'}`;
@@ -2470,7 +2512,7 @@ function resumenFiltros(){
   const parts=[];const v=id=>$(id).value,txtSel=id=>{const s=$(id);return s.options[s.selectedIndex]?s.options[s.selectedIndex].text:''};
   if(filPreset>=0)parts.push(PRESETS[filPreset][0]);else{if(v('fEdDesde')!==''||v('fEdHasta')!=='')parts.push(`edad ${v('fEdDesde')||0}–${v('fEdHasta')||'…'} ${v('fEdUnidad')==='m'?'meses':'años'}`)}
   if(v('fFnDesde')||v('fFnHasta'))parts.push(`nacidos ${v('fFnDesde')||'…'} a ${v('fFnHasta')||'…'}`);
-  for(const id of ['fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiVis','fiAlerta'])if(v(id))parts.push(txtSel(id));
+  for(const id of ['fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiActu','fiVis','fiAlerta'])if(v(id))parts.push(txtSel(id));
   if((v('fiVis')==='rango'||v('fiVis')==='norango')&&(v('fiVisDesde')||v('fiVisHasta')))parts.push(`visitas del ${v('fiVisDesde')||'…'} al ${v('fiVisHasta')||'…'}`);
   if(v('fiTexto'))parts.push('texto: '+v('fiTexto'));
   return parts.join(' · ')||'Sin filtros (todo el padrón)';
@@ -2500,7 +2542,7 @@ function descargarFiltro(btn){
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(info),'Filtros');
   guardar(wb,`filtro_${modo==='int'?'integrantes':'hogares'}_${iso(hoy())}.xlsx`,btn,'Descargar en Excel');
 }
-const FIL_IDS=['fEdDesde','fEdHasta','fEdUnidad','fFnDesde','fFnHasta','fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiTexto','fiVis','fiVisDesde','fiVisHasta','fiAlerta'];
+const FIL_IDS=['fEdDesde','fEdHasta','fEdUnidad','fFnDesde','fFnHasta','fiDist','fiCp','fiCom','fiEess','fiTipo','fiNivel','fiGrado','fiIe','fiGest','fiCse','fiCarnet','fiCel','fiActu','fiTexto','fiVis','fiVisDesde','fiVisHasta','fiAlerta'];
 FIL_IDS.forEach(id=>$(id).addEventListener(id==='fiTexto'?'input':'change',()=>{
   if(['fEdDesde','fEdHasta','fEdUnidad'].includes(id)){filPreset=-1}
   if(id==='fiDist'||id==='fiNivel')prepararFiltros();else $('fEdadChips').innerHTML=PRESETS.map((p,i)=>`<button class="chip ${i===filPreset?'on':''}" data-preset="${i}">${p[0]}</button>`).join('');
