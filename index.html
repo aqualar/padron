@@ -70,13 +70,17 @@ button.act-btn{background:#2e9b5e}
 .h1-app{display:flex;align-items:center;gap:10px}
 .logo-app{width:36px;height:36px;border-radius:9px;background:#fff;padding:2px;box-sizing:border-box}
 .dist-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;margin-top:10px;max-height:320px;overflow:auto}
+#licBloqueo{position:fixed;inset:0;background:#f3f4f7;z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+#licBloqueo.hidden{display:none}
+.lic-caja{background:#fff;border-radius:16px;padding:24px;max-width:420px;width:100%;text-align:center;box-shadow:0 4px 24px rgba(0,0,0,.08)}
+.lic-caja label{text-align:left;margin-top:10px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 30</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 31</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -191,8 +195,10 @@ button.act-btn{background:#2e9b5e}
             <input id="gsHoja" value="Hoja1" autocomplete="off">
           </label>
           <button id="gsCargar">Cargar desde Google Sheets</button>
+          <button class="sec" id="gsCrear">Crear mi hoja nueva</button>
         </div>
         <p class="note" id="gsInfo">Lee la hoja con tu propia cuenta de Google. La hoja sigue privada.</p>
+        <p class="est" id="licInfo"></p>
       </div>
       <label style="margin-top:10px">O cargar un archivo Excel (.xlsx)
         <input type="file" id="file" accept=".xlsx,.xls,.csv">
@@ -323,8 +329,9 @@ button.act-btn{background:#2e9b5e}
   <div class="card">
     <div class="doc-top">
       <h2 style="margin:0">Documentos de trabajo</h2>
-      <div class="acciones"><button class="sec sm" id="docActualizar">Actualizar</button></div>
+      <div class="acciones"><button class="sec sm" id="docActualizar">Actualizar</button><button class="sec sm" id="docCambiar">Elegir carpeta</button></div>
     </div>
+    <div id="docCarpeta" class="hidden" style="margin:8px 0"><label>Enlace de tu carpeta de Google Drive<input id="docCarpetaId" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off"></label><div class="row" style="margin-top:6px"><button class="sm" id="docCarpetaOk">Usar esta carpeta</button></div><p class="est">En Drive: abre tu carpeta de documentos → Compartir → Copiar vínculo (la carpeta puede seguir privada).</p></div>
     <div class="migas" id="docMigas"></div>
     <input id="docBuscar" placeholder="Buscar por nombre…" autocomplete="off" style="width:100%">
     <div id="docLista" style="margin-top:6px"><p class="note">Abre esta pestaña para ver los documentos.</p></div>
@@ -1583,7 +1590,7 @@ async function guardarVisita(H,btn){ // ahora: guardar georreferencia
 // ======================================================================
 const CFG={
   clientId:'686558389919-8nkt1ufnb5rafh38iim9mkeo7sor6ieo.apps.googleusercontent.com',
-  scopes:'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly'
+  scopes:'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email'
 };
 let ultimaCola=false,origenTxt='',tokClient=null,token=null,tokenExp=0;
 const dondeTxt=()=>ultimaCola?'en el celular (se enviará cuando haya señal)':'en la hoja';
@@ -1601,6 +1608,71 @@ const DB={
   todos(st){return this.tx(st,'readonly',o=>o.getAll())},
   claves(st){return this.tx(st,'readonly',o=>o.getAllKeys())}
 };
+
+// ---------- Licencia ----------
+const LIC={
+  url:'__LIC_URL__',
+  pub:'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArERM/vzMcfKxKWqbplxe9MAB3xq6//YJuTJi4fFyHoQEelDNxovPoLf/5sm37mD5H0Z/vVH7DVUYrUhNSQe9kgNAfNRmOT0T3Gky1jOqVcTLcbP2hIP+sPvzXdVOGIGnPQWtspTdtubN0qnpMgBwgBUS9YY8uwMdegCIUJfXzgvOo0O4FdyoZ7EBv1JQy1GhPYB6qaPEu9OEQ+cRqebSLmSH+meWtwtwe2zkE8FIXPj6EuokGvD/SWkd+ifxo0Yu0UZWnh3jLakTvxo99Fv9WWJ2VNFxqDgSg0FFdeH2dv8X32xbPmZuIt4wnyHMn4S5S5WwaEPg3TR1bUrd2JESvQIDAQAB',
+  estado:null // {lic, firma, datos}
+};
+const licActiva=()=>!LIC.url.startsWith('__');
+async function licVerificarFirma(texto,firma){
+  try{const der=Uint8Array.from(atob(LIC.pub),c=>c.charCodeAt(0));
+    const k=await crypto.subtle.importKey('spki',der,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
+    return await crypto.subtle.verify('RSASSA-PKCS1-v1_5',k,Uint8Array.from(atob(firma),c=>c.charCodeAt(0)),new TextEncoder().encode(texto))}catch(e){return false}
+}
+async function licLeerGuardada(){
+  const g=await DB.get('kv','licencia').catch(()=>null);if(!g||!g.lic||!g.firma)return null;
+  if(!await licVerificarFirma(g.lic,g.firma))return null;
+  const d=JSON.parse(g.lic);return {...g,datos:d};
+}
+function licVigente(L){
+  if(!L)return {ok:false,msg:'Sin licencia.'};
+  const d=L.datos,hoy=iso(new Date());
+  if(d.vence&&d.vence<hoy)return {ok:false,msg:'Tu licencia venció el '+fmt(parseFecha(d.vence))+'. Conéctate a internet para renovarla.'};
+  const dias=(Date.now()-d.emitida)/864e5;
+  if(dias>(d.dias||15))return {ok:false,msg:`Hace ${Math.floor(dias)} días que la app no revisa tu licencia. Conéctate a internet e inicia sesión con Google.`};
+  return {ok:true};
+}
+async function licConsultar(codigo){
+  if(!tokenValido())await pedirToken('');
+  const u=LIC.url+'?token='+encodeURIComponent(token)+(codigo?'&codigo='+encodeURIComponent(codigo):'');
+  let r;try{r=await (await fetch(u,{cache:'no-store'})).json()}catch(e){throw {code:'offline',message:'No se pudo conectar con el servidor de licencias.'}}
+  if(r.ok){if(!await licVerificarFirma(r.lic,r.firma))return {ok:false,msg:'La licencia recibida no es válida.'};
+    const g={lic:r.lic,firma:r.firma};await DB.put('kv',g,'licencia');LIC.estado={...g,datos:JSON.parse(r.lic)};}
+  else if(!r.vencida&&!r.necesitaCodigo){} // suspendida u otro: se borra abajo
+  if(!r.ok&&(r.necesitaCodigo||r.vencida||/suspendida/i.test(r.msg||''))){await DB.del('kv','licencia').catch(()=>{});LIC.estado=null}
+  return r;
+}
+function licPantalla(msg,pedirCodigo){
+  let el=$('licBloqueo');
+  if(!el){el=document.createElement('div');el.id='licBloqueo';document.body.appendChild(el)}
+  el.innerHTML=`<div class="lic-caja"><img src="icon-192.png" alt="" style="width:72px;height:72px"><h2>HomeTrack</h2>
+    <p>${msg}</p>
+    ${pedirCodigo?`<label>Código de activación<input id="licCodigo" placeholder="HT-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" style="text-transform:uppercase"></label>`:''}
+    <div class="row" style="justify-content:center;margin-top:12px"><button id="licEntrar">${pedirCodigo?'Activar':'Iniciar sesión con Google'}</button></div>
+    <p class="note" id="licEstado" aria-live="polite"></p>
+    <p class="est" style="margin-top:14px">La licencia queda unida a tu cuenta de Google. Sin internet la app funciona hasta 15 días.</p></div>`;
+  el.classList.remove('hidden');
+  $('licEntrar').onclick=async()=>{const b=$('licEntrar'),est=$('licEstado');b.disabled=true;est.textContent='Revisando…';
+    try{const c=$('licCodigo')?$('licCodigo').value.trim().toUpperCase():'';
+      if(pedirCodigo&&!/^HT-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(c)){est.innerHTML='<span class="late">Escribe el código completo, por ejemplo HT-AB12-CD34-EF56.</span>';b.disabled=false;return}
+      const r=await licConsultar(c);
+      if(r.ok){el.classList.add('hidden');aviso('Licencia activa: '+(LIC.estado.datos.plan?'hasta '+LIC.estado.datos.plan+' hogares':'')+(LIC.estado.datos.vence?' · vence '+fmt(parseFecha(LIC.estado.datos.vence)):''));pintarLic();arrancarDatos()}
+      else{licPantalla(esc(r.msg||'No se pudo activar.'),!!(r.necesitaCodigo||pedirCodigo))}
+    }catch(e){est.innerHTML='<span class="late">'+esc(e.message||msgError(e))+'</span>';b.disabled=false}};
+}
+function pintarLic(){const el=$('licInfo');if(!el)return;const d=LIC.estado&&LIC.estado.datos;el.textContent=d?`Licencia: ${d.email}${d.plan?' · hasta '+d.plan+' hogares':''}${d.vence?' · vence '+fmt(parseFecha(d.vence)):''}`:''}
+const licPlan=()=>(LIC.estado&&LIC.estado.datos&&LIC.estado.datos.plan)||0;
+async function licRevisarAlIniciar(){
+  if(!licActiva())return true;
+  const L=await licLeerGuardada();LIC.estado=L;
+  // con internet y sesión: se renueva en segundo plano
+  if(navigator.onLine&&tokenValido()){try{const r=await licConsultar('');if(r.ok){pintarLic();return true}licPantalla(esc(r.msg),!!r.necesitaCodigo);return false}catch(e){}}
+  const v=licVigente(L);
+  if(v.ok){pintarLic();return true}
+  licPantalla(L?esc(v.msg):'Bienvenida. Inicia sesión con tu cuenta de Google para revisar tu licencia.',false);return false;
+}
 
 // ---------- sesión de Google ----------
 function cargarTokenGuardado(){try{const t=JSON.parse(localStorage.getItem('gtoken')||'null');if(t&&t.exp>Date.now()+60000){token=t.v;tokenExp=t.exp}}catch(e){}}
@@ -1753,7 +1825,9 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInsta
 window.addEventListener('appinstalled',()=>{$('btnInstalar').classList.add('hidden');aviso('App instalada.')});
 async function iniciarApp(){
   mcp=GAPI;cargarTokenGuardado();
-  $('btnGoogle').addEventListener('click',async()=>{try{await pedirToken(tokenValido()?'':'consent');aviso('Sesión iniciada con Google.');await enviarPendientes(false);cargarGS()}catch(e){aviso(e.message||'No se pudo iniciar sesión.')}});
+  $('btnGoogle').addEventListener('click',async()=>{try{await pedirToken(tokenValido()?'':'consent');aviso('Sesión iniciada con Google.');
+    if(licActiva()){const r=await licConsultar('').catch(e=>({ok:!!(LIC.estado&&licVigente(LIC.estado).ok),msg:e.message}));if(!r.ok){licPantalla(esc(r.msg||'Sin licencia.'),!!r.necesitaCodigo);return}pintarLic()}
+    await enviarPendientes(false);datosArrancados=true;if($('gsId').value.trim())cargarGS();else arrancarDatos()}catch(e){aviso(e.message||'No se pudo iniciar sesión.')}});
   $('btnEnviar').addEventListener('click',()=>enviarPendientes(true));
   $('btnInstalar').addEventListener('click',async()=>{if(!promptInstalar)return;promptInstalar.prompt();await promptInstalar.userChoice;promptInstalar=null;$('btnInstalar').classList.add('hidden')});
   window.addEventListener('online',()=>{pintarEstado();aviso('Volvió la señal.');enviarPendientes(false)});
@@ -1769,13 +1843,34 @@ async function iniciarApp(){
     }).catch(()=>{});
   }
   await pintarEstado();
-  cargarGS();
+  if(await licRevisarAlIniciar())arrancarDatos();
 }
+let datosArrancados=false;
+function arrancarDatos(){if(datosArrancados)return;datosArrancados=true;
+  {const em=LIC.estado&&LIC.estado.datos&&LIC.estado.datos.email;if(!$('gsId').value.trim()&&em==='aqualar28@gmail.com')$('gsId').value='19bxzqWqe9kzpsOjC9IXZw83KhYx0zrIwGGyahnoGmL4'}
+  if(!$('gsId').value.trim()){$('gsInfo').innerHTML='Todavía no tienes hoja. Presiona <b>«Crear mi hoja nueva»</b> o pega el enlace de tu Google Sheets.';$('loadInfo').innerHTML='Primero crea tu hoja: abajo en <b>Origen de datos</b> → «Crear mi hoja nueva».';origen(true);return}cargarGS()}
 
+async function crearHojaNueva(){
+  const b=$('gsCrear');b.disabled=true;$('gsInfo').textContent='Creando tu hoja en tu Google Drive…';
+  try{if(!tokenValido())await pedirToken('');
+    const r=await gfetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',body:JSON.stringify({properties:{title:'HomeTrack – Padrón de hogares',locale:'es_PE',timeZone:'America/Lima'},sheets:[{properties:{title:'Hoja1',gridProperties:{rowCount:3000,columnCount:30,frozenRowCount:1}}}]})});
+    const j=await r.json();if(!j.spreadsheetId)throw {message:'Google no devolvió la hoja nueva.'};
+    $('gsId').value=j.spreadsheetId;store('gsId',j.spreadsheetId);
+    await asegurarPestanas(j.spreadsheetId,$('gsInfo'));
+    try{const sid=j.sheets&&j.sheets[0]&&j.sheets[0].properties.sheetId;if(sid!=null)await gfetch(`https://sheets.googleapis.com/v4/spreadsheets/${j.spreadsheetId}:batchUpdate`,{method:'POST',body:JSON.stringify({requests:[{updateCells:{start:{sheetId:sid,rowIndex:1,columnIndex:9},rows:[{values:['Y','YM','MD'].map(u=>({userEnteredValue:{formulaValue:`=ARRAYFORMULA(IF(I2:I="","",DATEDIF(I2:I,TODAY(),"${u}")))`}}))}],fields:'userEnteredValue'}}]})})}catch(e){}
+    $('gsInfo').innerHTML='<span class="ok">Tu hoja quedó creada en tu Google Drive</span> («HomeTrack – Padrón de hogares»). Ahora ve a CAMBIOS E INFORMES → «Actualizar padrón» y carga tus Excel.';
+    datosArrancados=true;await cargarGS();
+  }catch(e){$('gsInfo').innerHTML='<span class="late">'+esc(msgError(e))+'</span>'}
+  b.disabled=false;
+}
+document.addEventListener('click',e=>{if(e.target.id==='gsCrear')crearHojaNueva();
+  if(e.target.id==='docCambiar'){$('docCarpeta').classList.toggle('hidden')}
+  if(e.target.id==='docCarpetaOk'){const v=$('docCarpetaId').value.trim(),m=v.match(/folders\/([A-Za-z0-9_-]{10,})/)||v.match(/^([A-Za-z0-9_-]{10,})$/);if(!m){$('docInfo').innerHTML='<span class="late">Pega el enlace de una carpeta de Drive.</span>';return}DOCS_RAIZ=m[1];store('docsId',DOCS_RAIZ);docRuta=[{id:DOCS_RAIZ,nombre:'Documentos'}];docArchivos=[];$('docCarpeta').classList.add('hidden');cargarDocs(true)}
+});
 // ---------- Google Sheets ----------
 let mcp=null,fuente='archivo',colsGS=null;
 const GS='Google Sheets';
-const DEFAULT_ID='19bxzqWqe9kzpsOjC9IXZw83KhYx0zrIwGGyahnoGmL4';
+const DEFAULT_ID=licActiva()?'':'19bxzqWqe9kzpsOjC9IXZw83KhYx0zrIwGGyahnoGmL4';
 const idDe=s=>{const m=String(s).match(/\/d\/([A-Za-z0-9_-]{20,})/);return m?m[1]:String(s).trim()};
 $('gsId').value=load('gsId')||DEFAULT_ID;$('gsHoja').value=load('gsHoja')||'Hoja1';
 function msgError(e){
@@ -1815,7 +1910,7 @@ async function cargarGS(){
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'FOTOS!A1:F5000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'LIDERES!A1:H5000'}).catch(()=>{});
       mcp.callTool(GS,'get_values',{spreadsheetId:id,range:'ACTUALIZADOS!A1:F20000'}).catch(()=>{});
-      mcp.callTool('Google Drive','search_files',{query:"parentId = '1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-'"}).catch(()=>{});
+      if(DOCS_RAIZ)mcp.callTool('Google Drive','search_files',{query:`parentId = '${DOCS_RAIZ}'`}).catch(()=>{});
     }
     $('gsInfo').innerHTML=`<span class="ok">Hoja leída.</span> Los celulares que guardes en una ficha se escriben en la hoja.`+(falt&&falt.length?' <span class="late">Faltan las columnas CELULAR 2 / CELULAR 3: agrégalas en la hoja para guardar más de un número.</span>':'');
   }catch(e){const m='<span class="late">'+esc(msgError(e))+'</span>';$('gsInfo').innerHTML=m;$('loadInfo').innerHTML=m;if(e.code!=='server_not_connected'&&e.code!=='offline')origen(true);pintarEstado()}
@@ -2036,7 +2131,8 @@ $('infDescargar').addEventListener('click',()=>{
 
 
 // ---------- documentos (Google Drive) ----------
-const GD='Google Drive',DOCS_RAIZ='1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-';
+const GD='Google Drive',DOCS_DUENO='1HODgkSiuf4CtqT9UVqUX22MiS7P2hj0-',HOJA_DUENO='19bxzqWqe9kzpsOjC9IXZw83KhYx0zrIwGGyahnoGmL4';
+let DOCS_RAIZ=load('docsId')||(idDe(load('gsId')||'')===HOJA_DUENO?DOCS_DUENO:'');
 let docRuta=[{id:DOCS_RAIZ,nombre:'Documentos'}],docArchivos=[],docCargando=false,docUlt=0,docOffline=null,docLocales=new Map();
 const TIPOS_DOC=[['folder','CARP','#8a6d00'],['pdf','PDF','#c0392b'],['wordprocessing','DOC','#2b579a'],['msword','DOC','#2b579a'],['google-apps.document','DOC','#4285f4'],
   ['spreadsheet','XLS','#1e7145'],['ms-excel','XLS','#1e7145'],['presentation','PPT','#c55a11'],['powerpoint','PPT','#c55a11'],['image/','IMG','#6d2f7b'],['video/','VID','#444'],['audio/','AUD','#444']];
@@ -2046,6 +2142,7 @@ async function cargarDocs(forzar){
   if(!forzar&&Date.now()-docUlt<60000&&docArchivos.length){pintarDocs();return}
   const info=$('docInfo');
   if(!mcp){info.innerHTML='<span class="late">Conéctate con Google para ver los documentos.</span>';return}
+  if(!DOCS_RAIZ){$('docCarpeta').classList.remove('hidden');info.innerHTML='Elige la carpeta de Google Drive donde guardas tus documentos de trabajo.';$('docLista').innerHTML='';return}
   docCargando=true;$('docActualizar').disabled=true;$('docActualizar').textContent='Cargando…';
   const actual=docRuta[docRuta.length-1];
   try{
@@ -2187,6 +2284,7 @@ function formNuevoHogar(){
   const f=$('ficha').querySelector('[data-nh="tit"]');if(f)f.focus();
 }
 async function crearHogar(btn){
+  if(licActiva()&&licPlan()&&hogares.size>=licPlan()){mostrarAviso('<span class="late">Tu licencia permite hasta '+licPlan()+' hogares. Para registrar más, amplía tu plan con el proveedor.</span>');return}
   const est=$('nhEstado'),v=k=>{const el=$('ficha').querySelector(`[data-nh="${k}"]`);return el?el.value.trim().replace(/\s+/g,' '):''};
   const n={hog:v('hog').toUpperCase(),dist:v('dist').toUpperCase(),cp:v('cp').toUpperCase(),com:v('com').toUpperCase(),tit:v('tit').toUpperCase(),dniTit:v('dniTit'),
     fnTit:v('fnTit')?parseFecha(v('fnTit')):null,cse:v('cse')?parseFecha(v('cse'),true):null,eess:v('eess'),hc:v('hc'),sis:v('sis')};
@@ -2717,6 +2815,7 @@ async function prepararActualizacion(files,opts){files=[...(files.length!=null?f
           return}
       }}
     if(!nuevo.filas.length){box.innerHTML='<p class="note late">No quedó ninguna fila con los distritos elegidos.</p>';return}
+    if(licActiva()&&licPlan()){const iH=mapaCols(nuevo.cab).hog,nh=new Set(nuevo.filas.map(f=>txt(f[iH]))).size;if(nh>licPlan()){box.innerHTML=`<p class="note late">El padrón elegido tiene ${nh} hogares y tu licencia permite hasta ${licPlan()}. Elige menos distritos o amplía tu plan con el proveedor.</p>`;return}}
     box.innerHTML='<p class="note">Comparando con tu padrón actual…</p>';await pausa();
     const id=idDe($('gsId').value),hojaNueva=!colsGS,hoja=colsGS?colsGS.hoja:'Hoja1';
     let ra={payload:{values:[PESTANAS.Hoja1]}},rc={payload:{values:[]}};
