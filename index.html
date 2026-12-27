@@ -86,7 +86,7 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 37</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 38</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -216,7 +216,7 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
   <button role="tab" aria-selected="true" data-tab="familias">HOGARES</button>
   <button role="tab" aria-selected="false" data-tab="agenda">VERIFICAR ATENCIONES</button>
   <button role="tab" aria-selected="false" data-tab="informe">CAMBIOS E INFORMES</button>
-  <button role="tab" aria-selected="false" data-tab="docs">DOCUMENTOS</button>
+  <button role="tab" aria-selected="false" data-tab="docs">MIS DOCUMENTOS</button>
   <button role="tab" aria-selected="false" data-tab="reu">REUNIONES</button>
   <button role="tab" aria-selected="false" data-tab="fil">FILTRAR</button>
 </div>
@@ -2326,7 +2326,7 @@ $('docArchivoIn').addEventListener('change',async e=>{
   }catch(er){fallo=er}
   docSubiendo=false;$('docCargar').disabled=false;$('docCargar').textContent='⬆ Cargar';
   let msg=ok?`Listo: se cargaron ${ok} de ${subir.length} archivo${subir.length===1?'':'s'} a tu Google Drive.`:'No se cargó ningún archivo.';
-  if(aApp)msg+=` Esta carpeta no la creó la app, por eso se guardaron en «${APP_CARPETA}» (aparece en la lista de Documentos).`;
+  if(aApp)msg+=` Esta carpeta no la creó la app, por eso se guardaron en «${APP_CARPETA}» (aparece arriba en la lista).`;
   if(fallo)msg+=' '+(fallo.code==='offline'?'Se cortó la señal: vuelve a cargar los que faltan.':fallo.code==='needs_reauth'?'Tu sesión de Google venció: presiona «Conectar con Google» y vuelve a cargar.':'Error de Google: '+(fallo.message||''));
   aviso(msg);docUlt=0;await cargarDocs(true);
   setTimeout(()=>{if(!docSubiendo)caja.classList.add('hidden')},8000);
