@@ -86,7 +86,7 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 36</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 37</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -329,19 +329,24 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
   .doc a,.doc button.abrir{white-space:nowrap}
   .nuevo{background:#fde7c4;color:#8a4b00}
   .doc-acc{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .sub-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:14px;padding:4px 0}
+  .sub-barra{grid-column:1/-1;height:6px;border-radius:4px;background:#e3e8e5;overflow:hidden}
+  .sub-barra i{display:block;height:100%;width:0;background:var(--acc)}
   @media(max-width:600px){.doc{grid-template-columns:40px minmax(0,1fr)}.doc-acc{grid-column:1/-1;justify-content:flex-start}}
 </style>
 <section id="tab-docs" class="hidden">
   <div class="card">
     <div class="doc-top">
       <h2 style="margin:0">Documentos de trabajo</h2>
-      <div class="acciones"><button class="sec sm" id="docActualizar">Actualizar</button><button class="sec sm" id="docCambiar">Elegir carpeta</button></div>
+      <div class="acciones"><button class="sm" id="docCargar">⬆ Cargar</button><button class="sec sm" id="docActualizar">Actualizar</button><button class="sec sm" id="docCambiar">Elegir carpeta</button></div>
     </div>
     <div id="docCarpeta" class="hidden" style="margin:8px 0"><label>Enlace de tu carpeta de Google Drive<input id="docCarpetaId" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off"></label><div class="row" style="margin-top:6px"><button class="sm" id="docCarpetaOk">Usar esta carpeta</button></div><p class="est">En Drive: abre tu carpeta de documentos → Compartir → Copiar vínculo (la carpeta puede seguir privada).</p></div>
+    <input type="file" id="docArchivoIn" multiple class="hidden">
+    <div id="docSubida" class="hidden" style="margin:6px 0 10px"></div>
     <div class="migas" id="docMigas"></div>
     <input id="docBuscar" placeholder="Buscar por nombre…" autocomplete="off" style="width:100%">
     <div id="docLista" style="margin-top:6px"><p class="note">Abre esta pestaña para ver los documentos.</p></div>
-    <p class="note" id="docInfo">Se muestra lo que hay en tu carpeta de Google Drive. Lo que subas a la carpeta aparece aquí solo.</p>
+    <p class="note" id="docInfo">Se muestra lo que hay en tu carpeta de Google Drive. Con «Cargar» subes Excel, PDF, Word o fotos desde el celular o la computadora.</p>
   </div>
 </section>
 
@@ -1650,7 +1655,7 @@ async function guardarVisita(H,btn){ // ahora: guardar georreferencia
 // ======================================================================
 const CFG={
   clientId:'686558389919-8nkt1ufnb5rafh38iim9mkeo7sor6ieo.apps.googleusercontent.com',
-  scopes:'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/userinfo.email'
+  scopes:'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email'
 };
 let ultimaCola=false,origenTxt='',tokClient=null,token=null,tokenExp=0;
 const dondeTxt=()=>ultimaCola?'en el celular (se enviará cuando haya señal)':'en la hoja';
@@ -1747,7 +1752,7 @@ function pedirToken(prompt){
     if(!navigator.onLine)return rej({code:'offline',message:'Sin señal'});
     if(!initGIS())return rej({code:'gis',message:'No cargó el inicio de sesión de Google. Revisa tu conexión y recarga la app.'});
     tokClient.callback=r=>{if(r.error)return rej({code:'needs_reauth',message:r.error_description||r.error});
-      token=r.access_token;tokenExp=Date.now()+(+r.expires_in||3600)*1000;
+      token=r.access_token;tokenExp=Date.now()+(+r.expires_in||3600)*1000;if(r.scope)try{localStorage.setItem('gscope',r.scope)}catch(e){}
       try{localStorage.setItem('gtoken',JSON.stringify({v:token,exp:tokenExp}))}catch(e){}
       pintarEstado();res(token)};
     tokClient.error_callback=e=>rej({code:'needs_reauth',message:e&&e.type==='popup_closed'?'Cerraste la ventana de Google.':'No se pudo iniciar sesión con Google.'});
@@ -2207,7 +2212,7 @@ async function cargarDocs(forzar){
   if(!forzar&&Date.now()-docUlt<60000&&docArchivos.length){pintarDocs();return}
   const info=$('docInfo');
   if(!mcp){info.innerHTML='<span class="late">Conéctate con Google para ver los documentos.</span>';return}
-  if(!DOCS_RAIZ){$('docCarpeta').classList.remove('hidden');info.innerHTML='Elige la carpeta de Google Drive donde guardas tus documentos de trabajo.';$('docLista').innerHTML='';return}
+  if(!DOCS_RAIZ){$('docCarpeta').classList.remove('hidden');info.innerHTML='Elige la carpeta de Google Drive donde guardas tus documentos de trabajo, o presiona «⬆ Cargar» y la app crea tu carpeta «'+APP_CARPETA+'».';$('docLista').innerHTML='';return}
   docCargando=true;$('docActualizar').disabled=true;$('docActualizar').textContent='Cargando…';
   const actual=docRuta[docRuta.length-1];
   try{
@@ -2216,6 +2221,8 @@ async function cargarDocs(forzar){
       const r=await mcp.callTool(GD,'search_files',{query:`parentId = '${actual.id}' and trashed = false`,orderBy:'modifiedTime desc',pageSize:100,excludeContentSnippets:true,...(tok?{pageToken:tok}:{})},{cache:false});
       const p=r.payload||{};todos=todos.concat(p.files||[]);tok=p.nextPageToken||null;vueltas++;docOffline=r.offline?r.guardado:null;
     }while(tok&&vueltas<5);
+    const appId=load('docsAppId');
+    if(docRuta.length===1&&appId&&appId!==actual.id&&!todos.some(f=>f.id===appId))todos.unshift({id:appId,title:APP_CARPETA,mimeType:'application/vnd.google-apps.folder',modifiedTime:''});
     docArchivos=todos;docUlt=Date.now();
     info.innerHTML=docOffline?`<span class="late">Sin señal:</span> lista guardada el ${fmtHora(new Date(docOffline))}. Solo se pueden abrir los documentos guardados en el celular.`:`Actualizado: ${fmtHora(new Date())}. Lo que subas a la carpeta aparece aquí al presionar «Actualizar» o al volver a esta pestaña.`;
     pintarDocs();
@@ -2238,7 +2245,7 @@ async function pintarDocs(){
   const lista=docArchivos.filter(f=>!q||norm(f.title).includes(q))
     .sort((a,b)=>(String(b.mimeType).includes('folder')-String(a.mimeType).includes('folder'))||String(b.modifiedTime).localeCompare(String(a.modifiedTime)));
   const hace3=Date.now()-3*86400000;
-  $('docLista').innerHTML=!docArchivos.length?'<p class="note">La carpeta está vacía. Sube tus documentos a la carpeta «documentos» de tu Google Drive y presiona «Actualizar».</p>'
+  $('docLista').innerHTML=!docArchivos.length?'<p class="note">La carpeta está vacía. Presiona «⬆ Cargar» para subir tus documentos.</p>'
     :!lista.length?'<p class="note">Ningún documento coincide con la búsqueda.</p>'
     :lista.map(f=>{const t=tipoDoc(f.mimeType),carp=t.l==='CARP',fm=f.modifiedTime?new Date(f.modifiedTime):null,url=/^https:\/\//.test(f.viewUrl||'')?f.viewUrl:'';
       return `<div class="doc"><span class="ico" style="background:${t.c}">${t.l}</span>
@@ -2249,6 +2256,81 @@ async function pintarDocs(){
             :(!docOffline?`<button class="sm sec" data-bajar="${esc(f.id)}">Guardar en el celular</button>`:'<span class="est">No guardado</span>')}</div>`}</div>`}).join('');
 }
 $('docActualizar').addEventListener('click',()=>cargarDocs(true));
+// ---------- cargar documentos a Google Drive ----------
+const APP_CARPETA='HomeTrack - Mis documentos',SC_FILE='https://www.googleapis.com/auth/drive.file',MAX_MB=100;
+const tienePermisoSubir=()=>String(localStorage.getItem('gscope')||'').includes(SC_FILE);
+async function driveJSON(url,opt){const r=await gfetch(url,opt);return r.json()}
+async function carpetaApp(){
+  let id=load('docsAppId');if(id)return id;
+  const q=encodeURIComponent("appProperties has { key='hometrack' and value='docs' } and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
+  const j=await driveJSON(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=1`);
+  id=j.files&&j.files[0]&&j.files[0].id;
+  if(!id)id=(await driveJSON('https://www.googleapis.com/drive/v3/files?fields=id',{method:'POST',body:JSON.stringify({name:APP_CARPETA,mimeType:'application/vnd.google-apps.folder',appProperties:{hometrack:'docs'}})})).id;
+  store('docsAppId',id);return id;
+}
+function xhrSubir(metodo,url,headers,cuerpo,onProg){
+  return new Promise((res,rej)=>{const x=new XMLHttpRequest();x.open(metodo,url);
+    for(const [k,v] of Object.entries(headers))x.setRequestHeader(k,v);
+    x.upload.onprogress=e=>{if(e.lengthComputable)onProg(e.loaded/e.total)};
+    x.onload=()=>{let j={};try{j=JSON.parse(x.responseText||'{}')}catch(e){}
+      if(x.status>=200&&x.status<300)return res(j);
+      if(x.status===401){token=null;try{localStorage.removeItem('gtoken')}catch(e){};pintarEstado()}
+      const er=j.error||{};rej({code:x.status===401?'needs_reauth':'tool_error',status:x.status,razon:er.errors&&er.errors[0]&&er.errors[0].reason||'',message:er.message||('Error '+x.status)})};
+    x.onerror=()=>rej({code:'offline',message:'Se cortó la señal.'});x.send(cuerpo)});
+}
+const CAMPOS_DRV='id,name,mimeType,modifiedTime,webViewLink,size';
+async function subirArchivo(f,carpeta,onProg){
+  const meta={name:f.name,parents:[carpeta]},tipo=f.type||'application/octet-stream',auth={Authorization:'Bearer '+token};
+  if(f.size<=5*1024*1024){
+    const b='ht'+Math.random().toString(36).slice(2);
+    const cuerpo=new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${tipo}\r\n\r\n`,f,`\r\n--${b}--`]);
+    return xhrSubir('POST',`https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=${CAMPOS_DRV}`,{...auth,'Content-Type':'multipart/related; boundary='+b},cuerpo,onProg);
+  }
+  let r;try{r=await fetch(`https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=${CAMPOS_DRV}`,{method:'POST',headers:{...auth,'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':tipo,'X-Upload-Content-Length':String(f.size)},body:JSON.stringify(meta)})}
+  catch(e){throw {code:'offline',message:'Sin señal.'}}
+  if(!r.ok){let j={};try{j=await r.json()}catch(e){};const er=j.error||{};throw {code:r.status===401?'needs_reauth':'tool_error',status:r.status,razon:er.errors&&er.errors[0]&&er.errors[0].reason||'',message:er.message||('Error '+r.status)}}
+  const loc=r.headers.get('Location');if(!loc)throw {code:'tool_error',message:'Google no aceptó la subida grande. Prueba con un archivo más pequeño.'};
+  return xhrSubir('PUT',loc,{'Content-Type':tipo},f,onProg);
+}
+const errorDePermiso=e=>e&&(e.status===403||e.status===404)&&/appNotAuthorizedToFile|insufficientFilePermissions|notFound|forbidden|insufficientPermissions/i.test(e.razon+' '+e.message);
+let docSubiendo=false;
+$('docCargar').addEventListener('click',async()=>{
+  if(docSubiendo)return;
+  if(!navigator.onLine)return aviso('Necesitas señal para cargar documentos a tu Google Drive.');
+  if(!tokenValido()||!tienePermisoSubir()){
+    try{await pedirToken(tienePermisoSubir()?'':'consent')}catch(e){return aviso(e.message||'No se pudo conectar con Google.')}
+    if(!tienePermisoSubir())return aviso('Para cargar documentos, acepta el permiso de Google Drive que pide la app.');
+  }
+  $('docArchivoIn').value='';$('docArchivoIn').click();
+});
+$('docArchivoIn').addEventListener('change',async e=>{
+  const lista=[...e.target.files];if(!lista.length)return;
+  const grandes=lista.filter(f=>f.size>MAX_MB*1024*1024);
+  if(grandes.length)aviso(`No se cargan archivos de más de ${MAX_MB} MB: ${grandes.map(f=>f.name).join(', ')}`);
+  const subir=lista.filter(f=>f.size<=MAX_MB*1024*1024);if(!subir.length)return;
+  const caja=$('docSubida');caja.classList.remove('hidden');
+  caja.innerHTML=subir.map((f,i)=>`<div class="sub-fila"><span>${esc(f.name)}</span><span class="est" id="subE${i}">En espera</span><div class="sub-barra"><i id="subB${i}"></i></div></div>`).join('');
+  docSubiendo=true;$('docCargar').disabled=true;$('docCargar').textContent='Cargando…';
+  let ok=0,aApp=0,fallo=null;
+  try{
+    if(!DOCS_RAIZ){DOCS_RAIZ=await carpetaApp();store('docsId',DOCS_RAIZ);docRuta=[{id:DOCS_RAIZ,nombre:'Documentos'}];$('docCarpeta').classList.add('hidden')}
+    const actual=docRuta[docRuta.length-1].id;let destino=actual;
+    for(let i=0;i<subir.length;i++){
+      const est=$('subE'+i),barra=$('subB'+i),prog=p=>{barra.style.width=Math.round(p*100)+'%';est.textContent=Math.round(p*100)+'%'};
+      try{
+        try{await subirArchivo(subir[i],destino,prog)}
+        catch(er){if(destino===actual&&errorDePermiso(er)){destino=await carpetaApp();await subirArchivo(subir[i],destino,prog)}else throw er}
+        if(destino!==actual)aApp++;ok++;barra.style.width='100%';est.textContent='✔ Cargado';
+      }catch(er){est.innerHTML='<span class="late">No se cargó</span>';fallo=er;if(er.code==='offline'||er.code==='needs_reauth')break}
+    }
+  }catch(er){fallo=er}
+  docSubiendo=false;$('docCargar').disabled=false;$('docCargar').textContent='⬆ Cargar';
+  let msg=ok?`Listo: se cargaron ${ok} de ${subir.length} archivo${subir.length===1?'':'s'} a tu Google Drive.`:'No se cargó ningún archivo.';
+  if(aApp)msg+=` Esta carpeta no la creó la app, por eso se guardaron en «${APP_CARPETA}» (aparece en la lista de Documentos).`;
+  if(fallo)msg+=' '+(fallo.code==='offline'?'Se cortó la señal: vuelve a cargar los que faltan.':fallo.code==='needs_reauth'?'Tu sesión de Google venció: presiona «Conectar con Google» y vuelve a cargar.':'Error de Google: '+(fallo.message||''));
+  aviso(msg);docUlt=0;await cargarDocs(true);
+  setTimeout(()=>{if(!docSubiendo)caja.classList.add('hidden')},8000);
+});
 $('docBuscar').addEventListener('input',pintarDocs);
 $('docLista').addEventListener('click',async e=>{
   const bl=e.target.closest('[data-local]');if(bl){abrirDocLocal(bl.dataset.local);return}
