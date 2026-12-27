@@ -86,7 +86,7 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 35</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 36</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -598,7 +598,7 @@ const ALIAS={
   gest:['INDI_GESTANTE_MO'],hc:['HIST_CLINICA_MO','HISTORIA CLINICA'],sis:['CODIGO_SIS','SIS'],
   fnTit:['FN_TITULAR','FECHA DE NACIMIENTO DEL LA TITULAR','FECHA DE NACIMIENTO DE LA TITULAR'],cse:['HOGAR_CSE_VIGENCIA_FIN','CSE','CSE FIN','FIN CSE','FECHA FIN CSE'],cseIni:['HOGAR_CSE_VIGENCIA_INI','HOGAR_CSE_VIGENCIA_INICIO','CSE INICIO','INICIO CSE','FECHA INICIO CSE'],
   lat:['NU_LATITUD_PGH'],lon:['NU_LONGITUD_PGH'],com:['COMUNIDAD'],cel:['CELULAR'],wa:['WHATSAPP'],celT:['CELULAR_TITULAR'],
-  cel2:['CELULAR 2','CELULAR_2'],cel3:['CELULAR 3','CELULAR_3'],cita:['PROXIMA_CITA','PROXIMA CITA'],fpp:['FECHA PROBABLE DE PARTO','FPP','FECHA_PROBABLE_PARTO','F_PROB_PARTO_MO'],tcita:['TIPO_CITA','TIPO CITA'],fur:['FUR']
+  tipo:['TIPO DE MIEMBRO','TIPO_MIEMBRO'],cel2:['CELULAR 2','CELULAR_2'],cel3:['CELULAR 3','CELULAR_3'],cita:['PROXIMA_CITA','PROXIMA CITA'],fpp:['FECHA PROBABLE DE PARTO','FPP','FECHA_PROBABLE_PARTO','F_PROB_PARTO_MO'],tcita:['TIPO_CITA','TIPO CITA'],fur:['FUR']
 };
 const txt=v=>v==null?'':String(v).trim();
 const dniTxt=v=>{const s=txt(v);return /^\d{5,8}$/.test(s)?s.padStart(8,'0'):s};
@@ -606,6 +606,8 @@ const tel=v=>{const s=String(v??'').replace(/\D/g,'').replace(/^51(?=9\d{8}$)/,'
 
 function clasificar(m){
   const e=edad(m.fn);
+  if(m.tipo==='MH')return {c:'MH',t:'Miembro de hogar'};
+  if(m.tipo==='MO')return {c:'MO',t:'Miembro objetivo'};
   if(!e)return {c:'VER',t:'Sin fecha de nacimiento'};
   if(e.a>=19)return {c:'MH',t:'Miembro de hogar'};
   if(m.ie||m.nivel)return {c:'MO',t:'Miembro objetivo'};
@@ -636,7 +638,7 @@ function procesar(hojasData){
       if(!r||txt(g(r,'hog'))==='')continue;
       const o={hog:txt(g(r,'hog')),dist:txt(g(r,'dist')),cp:txt(g(r,'cp')),com:txt(g(r,'com')),dniTit:dniTxt(g(r,'dniTit')),tit:txt(g(r,'tit')),
         dni:dniTxt(g(r,'dni')),nombre:txt(g(r,'mo')),fn:parseFecha(g(r,'fn')),eess:txt(g(r,'eess')),ie:txt(g(r,'ie')),nivel:txt(g(r,'nivel')),
-        grado:txt(g(r,'grado')),sec:txt(g(r,'sec')),gest:txt(g(r,'gest'))==='1',hc:txt(g(r,'hc')),sis:txt(g(r,'sis')),fnTit:parseFecha(g(r,'fnTit')),
+        grado:txt(g(r,'grado')),sec:txt(g(r,'sec')),gest:txt(g(r,'gest'))==='1',tipo:txt(g(r,'tipo')).toUpperCase(),hc:txt(g(r,'hc')),sis:txt(g(r,'sis')),fnTit:parseFecha(g(r,'fnTit')),
         cse:parseFecha(g(r,'cse'),true),cseIni:parseFecha(g(r,'cseIni'),true),lat:g(r,'lat'),lon:g(r,'lon'),tels:[g(r,'cel'),g(r,'wa'),g(r,'celT'),g(r,'cel2'),g(r,'cel3')].map(tel).filter(Boolean),
         waOrig:txt(g(r,'wa')),nro:g(r,'n'),celFila:tel(g(r,'cel')),fila:ri+1,cita:parseFecha(g(r,'cita')),tcita:txt(g(r,'tcita')),fur:parseFecha(g(r,'fur')),fpp:parseFecha(g(r,'fpp'),true)};
       const key=[o.hog,o.dni,o.nombre,o.fn?iso(o.fn):''].join('|');
@@ -1915,7 +1917,7 @@ function arrancarDatos(){if(datosArrancados)return;datosArrancados=true;
 async function crearHojaNueva(){
   const b=$('gsCrear');b.disabled=true;$('gsInfo').textContent='Creando tu hoja en tu Google Drive…';
   try{if(!tokenValido())await pedirToken('');
-    const r=await gfetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',body:JSON.stringify({properties:{title:'HomeTrack – Padrón de hogares',locale:'es_PE',timeZone:'America/Lima'},sheets:[{properties:{title:'Hoja1',gridProperties:{rowCount:3000,columnCount:30,frozenRowCount:1}}}]})});
+    const r=await gfetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',body:JSON.stringify({properties:{title:'HomeTrack – Padrón de hogares',locale:'es_PE',timeZone:'America/Lima'},sheets:[{properties:{title:'Hoja1',gridProperties:{rowCount:3000,columnCount:31,frozenRowCount:1}}}]})});
     const j=await r.json();if(!j.spreadsheetId)throw {message:'Google no devolvió la hoja nueva.'};
     $('gsId').value=j.spreadsheetId;store('gsId',j.spreadsheetId);
     await asegurarPestanas(j.spreadsheetId,$('gsInfo'));
@@ -2740,7 +2742,7 @@ const claveFila=(r,C)=>{const hog=txt(r[C.hog]),dni=C.dni>=0?dniTxt(r[C.dni]):''
 const claveNom=(r,C)=>`${txt(r[C.hog])}|N${C.mo>=0?norm(r[C.mo]):''}`;
 // ---------- hoja nueva: crear pestañas que falten ----------
 const PESTANAS={
-  Hoja1:['N°','DISTRITO','CENTRO POBLADO','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','DNI DEL MO','APELLIDOS Y NOMBRES DEL MO O MH','FECHA DE NACIMIENTO DEL MO O MH','AÑOS','MESES','DIAS','ESTABLECIMIENTO DE SALUD','INSTITUCION EDUCATIVA DEL MO','NIVEL','GRADO','SECCION','INDI_GESTANTE_MO','HISTORIA CLINICA','SIS','FECHA DE NACIMIENTO DEL LA TITULAR','CSE','NU_LATITUD_PGH','NU_LONGITUD_PGH','COMUNIDAD','CELULAR','WHATSAPP','CELULAR 2','CELULAR 3','FECHA PROBABLE DE PARTO'],
+  Hoja1:['N°','DISTRITO','CENTRO POBLADO','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','DNI DEL MO','APELLIDOS Y NOMBRES DEL MO O MH','FECHA DE NACIMIENTO DEL MO O MH','AÑOS','MESES','DIAS','ESTABLECIMIENTO DE SALUD','INSTITUCION EDUCATIVA DEL MO','NIVEL','GRADO','SECCION','INDI_GESTANTE_MO','HISTORIA CLINICA','SIS','FECHA DE NACIMIENTO DEL LA TITULAR','CSE','NU_LATITUD_PGH','NU_LONGITUD_PGH','COMUNIDAD','CELULAR','WHATSAPP','CELULAR 2','CELULAR 3','FECHA PROBABLE DE PARTO','TIPO DE MIEMBRO'],
   CAMBIOS:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','FILA EN HOJA1','INTEGRANTE','DNI DEL INTEGRANTE','CAMPO','VALOR ANTERIOR','VALOR NUEVO'],
   VISITAS:['FECHA Y HORA','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','CENTRO POBLADO','LATITUD','LONGITUD','OBSERVACION','ID VISITA'],
   ALERTAS:['FECHA Y HORA','ID VISITA','ID ALERTA','CODIGO DE HOGAR','DNI DEL TITULAR','APELLIDOS Y NOMBRES DEL TITULAR','INTEGRANTE','TIPO DE ALERTA','DETALLE','ESTADO','CENTRO POBLADO'],
@@ -2776,7 +2778,7 @@ async function asegurarPestanas(id,est){
 
 // ---------- unir las 3 listas oficiales ----------
 const pausa=()=>new Promise(r=>setTimeout(r,30));
-const COLS_OFICIALES=new Set(['DISTRITO','CENTRO_POBLADO','CODIGOHOGAR','CODIGO DE HOGAR','COD HOG','DNI_TITULAR','PATERNO_TITULAR','MATERNO_TITULAR','NOMBRES_TITULAR','CELULAR_TITULAR','FN_TITULAR','HOGAR_CSE_VIGENCIA_INI','HOGAR_CSE_VIGENCIA_FIN','NU_LATITUD_PGH','NU_LONGITUD_PGH','DNI_MO','APPATERNO_MO','APMATERNO_MO','NOMBRE_MO','FN_MO','EESS_MO','IIEE_MO','MODALIDAD_ESTUDIO_MO','GRADO_MO','SECCION_MO','INDI_GESTANTE_MO','F_PROB_PARTO_MO','HIST_CLINICA_MO','CODIGO_SIS','PARENTESCO_MO','CELULAR','DNI','NOMBRE APELLIDOS TIT'].map(x=>norm(x)));
+const COLS_OFICIALES=new Set(['DISTRITO','CENTRO_POBLADO','CODIGOHOGAR','CODIGO DE HOGAR','COD HOG','DNI_TITULAR','PATERNO_TITULAR','MATERNO_TITULAR','NOMBRES_TITULAR','CELULAR_TITULAR','FN_TITULAR','HOGAR_CSE_VIGENCIA_INI','HOGAR_CSE_VIGENCIA_FIN','NU_LATITUD_PGH','NU_LONGITUD_PGH','DNI_MO','APPATERNO_MO','APMATERNO_MO','NOMBRE_MO','FN_MO','EESS_MO','IIEE_MO','MODALIDAD_ESTUDIO_MO','GRADO_MO','SECCION_MO','INDI_GESTANTE_MO','F_PROB_PARTO_MO','HIST_CLINICA_MO','CODIGO_SIS','PARENTESCO_MO','CELULAR','DNI','NOMBRE APELLIDOS TIT','DNI_MH','APPATERNO_MH','APMATERNO_MH','NOMBRE_MH','FN_MH','PARENTESCO_MH','GESTOR LOCAL','DNI GEL','CEL. TITULAR','DNI TITULAR','CENTRO POBLADO','MOTIVO_DESAFILIACION','FDESAFILIACION','APEPATERNO_TITULAR','APEMATERNO_TITULAR','NOMBRE_TITULAR'].map(x=>norm(x)));
 async function leerTablas(files,aviso){
   const out=[];
   for(const f of files){
@@ -2804,6 +2806,9 @@ async function leerTablas(files,aviso){
   return out;
 }
 function tipoTabla(t){const n=t.cab.map(norm);
+  if(n.includes('GESTORLOCAL')||n.includes('DNIGEL'))return 'asig';
+  if(n.includes('MOTIVODESAFILIACION'))return 'des';
+  if(n.includes('DNIMH')||n.includes('APPATERNOMH'))return 'mh';
   if(n.includes('APPATERNOMO')||n.includes('DNIMO')||n.includes('NOMBREMO'))return 'mo';
   if(n.includes('FNTITULAR')||n.includes('HOGARCSEVIGENCIAFIN')||n.includes('NULATITUDPGH')&&!n.includes('DNIMO'))return 'tit';
   if(n.includes('CELULAR')&&n.length<=8)return 'cel';
@@ -2827,20 +2832,39 @@ function combinarOficial(tablas){
   const celH=new Map(),celD=new Map();
   if(por.cel){const t=por.cel[0],n=t.cab.map(norm),h=n.findIndex(x=>['CODIGODEHOGAR','CODIGOHOGAR','CODHOG'].includes(x)),d=n.findIndex(x=>x==='DNI'||x==='DNITITULAR'),c=n.findIndex(x=>x==='CELULAR');
     for(const f of t.filas){const cel=tel(f[c]);if(!cel)continue;if(h>=0&&kHog(f[h])&&!celH.has(kHog(f[h])))celH.set(kHog(f[h]),cel);if(d>=0&&dniTxt(f[d])&&!celD.has(dniTxt(f[d])))celD.set(dniTxt(f[d]),cel)}}
-  const cab=base.cab.concat(EXTRA,['CELULAR']);
+  // asignaciones (gestor local) y su celular, que es el dato más reciente
+  const celA=new Map();let asig=null;
+  if(por.asig){const t=por.asig[0],n=t.cab.map(norm),h=n.findIndex(x=>['CODIGOHOGAR','CODHOG','CODIGODEHOGAR'].includes(x)),g=n.indexOf('GESTORLOCAL'),dg=n.indexOf('DNIGEL'),c=n.indexOf('CELTITULAR');
+    const gels=new Map();
+    for(const f of t.filas){const k=kHog(f[h]);if(!k)continue;const nom=txt(f[g])||'(sin gestor)';if(!gels.has(nom))gels.set(nom,{nombre:nom,dni:dg>=0?dniTxt(f[dg]):'',codes:new Set()});gels.get(nom).codes.add(k);const ce=c>=0?tel(f[c]):'';if(ce&&!celA.has(k))celA.set(k,ce)}
+    asig=[...gels.values()].map(x=>({nombre:x.nombre,dni:x.dni,codes:[...x.codes]}))}
+  // desafiliados
+  const desH=new Map();
+  if(por.des){const t=por.des[0],n=t.cab.map(norm),h=n.findIndex(x=>['CODIGOHOGAR','CODHOG','CODIGODEHOGAR'].includes(x)),m=n.indexOf('MOTIVODESAFILIACION');
+    for(const f of t.filas){const k=kHog(f[h]);if(k)desH.set(k,txt(f[m]))}}
+  const cab=base.cab.concat(EXTRA,['CELULAR','TIPO DE MIEMBRO']);
   const iDT=ix(base.cab,'DNI_TITULAR');
   const ext=(f)=>{const k=kHog(f[iHog]),T=titH.get(k),dt=iDT>=0?dniTxt(f[iDT]):'';
     const vals=T?T.vals.slice():EXTRA.map(()=>null);
-    const cel=celH.get(k)||(dt&&celD.get(dt))||tel(T&&T.vals[5])||null;return vals.concat([cel])};
-  const filas=base.filas.map(f=>{const r=f.slice();while(r.length<base.cab.length)r.push(null);return r.concat(ext(r))});
+    const cel=celA.get(k)||celH.get(k)||(dt&&celD.get(dt))||tel(T&&T.vals[5])||null;return vals.concat([cel])};
+  const filas=base.filas.map(f=>{const r=f.slice();while(r.length<base.cab.length)r.push(null);return r.concat(ext(r),['MO'])});
+  // miembros del hogar (MH)
+  let nMH=0;
+  if(por.mh){const t=por.mh[0],dMO=new Set(base.filas.map(f=>dniTxt(f[ix(base.cab,'DNI_MO')])).filter(Boolean));
+    const par=[['DISTRITO','DISTRITO'],['CENTRO_POBLADO','CENTRO_POBLADO'],['CODIGOHOGAR','CODIGOHOGAR'],['DNI_TITULAR','DNI_TITULAR'],['PATERNO_TITULAR','PATERNO_TITULAR'],['MATERNO_TITULAR','MATERNO_TITULAR'],['NOMBRES_TITULAR','NOMBRES_TITULAR'],['DNI_MO','DNI_MH'],['APPATERNO_MO','APPATERNO_MH'],['APMATERNO_MO','APMATERNO_MH'],['NOMBRE_MO','NOMBRE_MH'],['FN_MO','FN_MH']].map(([a,b])=>[ix(base.cab,a),ix(t.cab,b)]).filter(([a,b])=>a>=0&&b>=0);
+    const jD=ix(t.cab,'DNI_MH');
+    for(const f of t.filas){if(jD>=0&&dMO.has(dniTxt(f[jD])))continue;const r=new Array(base.cab.length).fill(null);for(const [a,b] of par)r[a]=f[b];filas.push(r.concat(ext(r),['MH']));nMH++}}
   // hogares que están en titulares pero sin miembros objetivo
   const conMO=new Set(base.filas.map(f=>kHog(f[iHog])));let sinMO=0;
   for(const [k,T] of titH){if(conMO.has(k))continue;sinMO++;const r=new Array(base.cab.length).fill(null);
     for(let j=0;j<base.cab.length;j++){const jj=ix(T.t.cab,base.cab[j]);if(jj>=0&&!/_MO$|^NOMBRE_MO$/.test(String(base.cab[j])))r[j]=T.fila[jj]}
-    r[iHog]=T.fila[T.t.cab.map(norm).findIndex(x=>['CODIGOHOGAR','CODHOG','CODIGODEHOGAR'].includes(x))];filas.push(r.concat(ext(r)))}
-  const conTit=filas.filter(r=>titH.has(kHog(r[iHog]))).length,conCel=filas.filter(r=>r[cab.length-1]).length;
-  const info=`Se unieron ${tablas.length} lista(s): miembros objetivo (${base.filas.length} filas)${por.tit?`, titulares (${titH.size} hogares${sinMO?`, ${sinMO} sin miembros objetivo`:''})`:' — <span class="late">falta la lista de titulares (CSE, fecha de nacimiento, georreferencia)</span>'}${por.cel?`, celulares (${celH.size||celD.size} números)`:' — <span class="late">falta la lista de celulares</span>'}. ${conCel} fila(s) con celular.`;
-  return {nuevo:{hoja:base.hoja,cab,filas},info};
+    r[iHog]=T.fila[T.t.cab.map(norm).findIndex(x=>['CODIGOHOGAR','CODHOG','CODIGODEHOGAR'].includes(x))];filas.push(r.concat(ext(r),['']))}
+  // sacar desafiliados
+  const desFuera=new Set();let filasF=filas;if(desH.size){filasF=filas.filter(r=>{const k=kHog(r[iHog]);if(desH.has(k)){desFuera.add(k);return false}return true})}
+  const conTit=filasF.filter(r=>titH.has(kHog(r[iHog]))).length,conCel=filasF.filter(r=>r[cab.length-2]).length;
+  const info=`Se unieron ${tablas.length} lista(s): miembros objetivo (${base.filas.length} filas)${por.tit?`, titulares (${titH.size} hogares${sinMO?`, ${sinMO} sin miembros objetivo`:''})`:' — <span class="late">falta la lista de titulares (CSE, fecha de nacimiento, georreferencia)</span>'}${por.cel?`, celulares (${celH.size||celD.size} números)`:(por.asig?`, celulares de la lista de asignaciones (${celA.size})`:'')}. ${conCel} fila(s) con celular.`;
+  const info2=(por.mh?` · miembros del hogar: ${nMH}`:'')+(por.des?` · desafiliados: ${desH.size} en la lista (se excluyen sus hogares)`:'')+(por.asig?` · asignaciones: ${asig.length} gestor(es)`:'');
+  return {nuevo:{hoja:base.hoja,cab,filas:filasF,asig,desH:[...desH]},info:info+info2};
 }
 
 let actLeido=null;
@@ -2866,9 +2890,26 @@ async function prepararActualizacion(files,opts){files=[...(files.length!=null?f
       if(mapaCols(nuevo.cab).tit<0)unir('APELLIDOS Y NOMBRES DEL TITULAR',['PATERNO_TITULAR','MATERNO_TITULAR','NOMBRES_TITULAR']);
       if(mapaCols(nuevo.cab).mo<0)unir('APELLIDOS Y NOMBRES DEL MO O MH',['APPATERNO_MO','APMATERNO_MO','NOMBRE_MO']);}
     }
+    // elegir gestor local cuando viene la lista de asignaciones
+    if(nuevo.asig&&nuevo.asig.length){
+      const kH=v=>txt(v).replace(/^0+(?=\d)/,''),iH=mapaCols(nuevo.cab).hog;
+      if(opts&&opts.gel){const G=nuevo.asig.find(x=>x.nombre===opts.gel);const set=new Set(G?G.codes:[]);const enListas=new Set(nuevo.filas.map(f=>kH(f[iH])));
+        const desSet=new Set((nuevo.desH||[]).map(x=>x[0]));const desMios=[...set].filter(c=>desSet.has(c));const faltan=[...set].filter(c=>!enListas.has(c)&&!desSet.has(c));
+        nuevo={...nuevo,filas:nuevo.filas.filter(f=>set.has(kH(f[iH])))};
+        infoUnion+=` · <b>asignados a ${esc(opts.gel)}: ${set.size} hogares</b>`+(desMios.length?` · <span class="late">${desMios.length} asignado(s) están desafiliados y no se cargan</span>`:'')+(faltan.length?` · <span class="late">${faltan.length} asignado(s) no aparecen en MO ni TITULAR</span>`:'');
+        opts={...opts,dist:'todos'}}
+      else{
+        const mios=new Set([...hogares.keys()].map(kH));
+        const lista=nuevo.asig.map(G=>({...G,comun:G.codes.filter(c=>mios.has(c)).length})).sort((a,b)=>b.comun-a.comun||b.codes.length-a.codes.length);
+        actLeido={files,nuevo,infoUnion};
+        box.innerHTML=`<div class="card" style="margin:0"><b>La lista de asignaciones trae ${lista.length} gestor(es).</b> Elige el tuyo: solo sus hogares asignados se guardan en tu hoja (con sus miembros objetivo y miembros del hogar).
+          <div class="dist-lista">${lista.map((G,i)=>`<label class="chk"><input type="radio" name="actGel" value="${esc(G.nombre)}" ${i===0?'checked':''}> ${esc(G.nombre)} <span class="est">(${G.codes.length} hogares${G.comun?` · ${G.comun} ya en tu hoja`:''})</span></label>`).join('')}</div>
+          <div class="row" style="margin-top:10px"><button class="sm" id="actGelOk">Continuar con este gestor</button><button class="sm sec" id="actCancelar">Cancelar</button></div></div>`;
+        return}
+    }
     // elegir distritos (el padrón oficial trae toda la unidad territorial)
     {const iD=mapaCols(nuevo.cab).dist;
-      if(iD>=0){const cnt=new Map();for(const f of nuevo.filas){const d=txt(f[iD]).toUpperCase()||'(SIN DISTRITO)';cnt.set(d,(cnt.get(d)||0)+1)}
+      if(iD>=0&&!(opts&&opts.dist==='todos')){const cnt=new Map();for(const f of nuevo.filas){const d=txt(f[iD]).toUpperCase()||'(SIN DISTRITO)';cnt.set(d,(cnt.get(d)||0)+1)}
         if(opts&&opts.dist){const sel=new Set(opts.dist);nuevo={...nuevo,filas:nuevo.filas.filter(f=>sel.has(txt(f[iD]).toUpperCase()||'(SIN DISTRITO)'))}}
         else if(cnt.size>1){
           const mios=new Set([...hogares.values()].map(H=>txt(H.dist).toUpperCase()).filter(Boolean));
@@ -3021,6 +3062,7 @@ async function ejecutarActualizacion(btn){
 document.addEventListener('change',e=>{if(e.target.id==='actArchivo'&&e.target.files.length)prepararActualizacion(e.target.files)});
 document.addEventListener('click',e=>{
   if(e.target.id==='actConfirmar')ejecutarActualizacion(e.target);
+  else if(e.target.id==='actGelOk'){const g=document.querySelector('input[name="actGel"]:checked');const L=actLeido;if(g&&L)prepararActualizacion(L.files,{leido:L,gel:g.value})}
   else if(e.target.id==='actDistOk'){const sel=[...document.querySelectorAll('.actDist:checked')].map(x=>x.value);if(!sel.length){e.target.textContent='Marca al menos un distrito';return}const L=actLeido;if(L)prepararActualizacion(L.files,{leido:L,dist:sel})}
   else if(e.target.id==='actCancelar'){actPlan=null;actLeido=null;$('actCuerpo').innerHTML='';$('actArchivo').value=''}
 });
