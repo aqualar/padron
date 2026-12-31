@@ -86,7 +86,7 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
 <body>
 <header>
   <div class="hdr">
-    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 39</span></p></div>
+    <div><h1 class="h1-app"><img src="icon-192.png" alt="" class="logo-app">HomeTrack</h1><p>Padrón de hogares · Programa Juntos · funciona con y sin internet · <span id="verApp">versión 40</span></p></div>
     <div class="estado-red">
       <span id="redEstado" class="pill">…</span>
       <span id="colaEstado" class="pill hidden"></span>
@@ -329,6 +329,8 @@ a.tel{display:inline-block;padding:5px 10px;font-size:13px;border-radius:7px;bac
   .doc a,.doc button.abrir{white-space:nowrap}
   .nuevo{background:#fde7c4;color:#8a4b00}
   .doc-acc{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .anemia-aviso{background:#fdecec;border:1px solid #f2b8b5;border-radius:10px;padding:8px 10px;font-size:14px;margin:6px 0}
+  button.anemia{border-color:#c0392b;color:#c0392b}
   .sub-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;font-size:14px;padding:4px 0}
   .sub-barra{grid-column:1/-1;height:6px;border-radius:4px;background:#e3e8e5;overflow:hidden}
   .sub-barra i{display:block;height:100%;width:0;background:var(--acc)}
@@ -541,13 +543,16 @@ Vacuna | Influenza (anual) | 36m
 Vacuna | APO | 48m
 Vacuna | 2.º refuerzo DTP | 48m
 Vacuna | Influenza (anual) | 48m
-Hemoglobina | Tamizaje de hemoglobina | 4m
+# Hemoglobina: control preventivo (si el tamizaje sale negativo). Si sale positivo, registra «Anemia detectada» en la ficha del niño: la app agenda los controles de tratamiento a los 2, 4 y 6 meses.
+Hemoglobina | Tamizaje de hemoglobina | 0d
 Hemoglobina | Tamizaje de hemoglobina | 6m
+Hemoglobina | Tamizaje de hemoglobina | 9m
 Hemoglobina | Tamizaje de hemoglobina | 12m
 Hemoglobina | Tamizaje de hemoglobina | 15m
+Hemoglobina | Tamizaje de hemoglobina | 18m
 Hemoglobina | Tamizaje de hemoglobina | 21m
 Hemoglobina | Tamizaje de hemoglobina | 24m
-Hemoglobina | Tamizaje de hemoglobina | 28m
+Hemoglobina | Tamizaje de hemoglobina | 30m
 Hemoglobina | Tamizaje de hemoglobina | 36m
 Hemoglobina | Tamizaje de hemoglobina | 42m
 Hemoglobina | Tamizaje de hemoglobina | 48m
@@ -1242,7 +1247,7 @@ const unidadTxt=(n,u)=>u==='d'?(n===0?'al nacer':`a los ${n} día${n===1?'':'s'}
 const claveRegla=r=>`${r.tipo}|${r.nombre}|${r.n}${r.u}`;
 const idNino=m=>m.dni||('SINDNI-'+(m.H?m.H.hog:m.hog)+'-'+norm(m.nombre));
 let atenc=new Map(),atencCargadas=false,atencCargando=false;
-const datosNino=m=>{const k=idNino(m);if(!atenc.has(k))atenc.set(k,{rec:new Map(),rev:null});return atenc.get(k)};
+const datosNino=m=>{const k=idNino(m);if(!atenc.has(k))atenc.set(k,{rec:new Map(),rev:null,anemia:null});return atenc.get(k)};
 const recibido=(m,r)=>atencCargadas&&atenc.has(idNino(m))&&atenc.get(idNino(m)).rec.get(claveRegla(r));
 async function cargarAtenc(){await cargarRecod();
   if(!mcp||fuente!=='gsheet'){atencCargadas=true;return}
@@ -1254,6 +1259,8 @@ async function cargarAtenc(){await cargarRecod();
       const acc=txt(row[9]).toUpperCase(),k=`${txt(row[5])}|${txt(row[6])}|${txt(row[7])}`;
       if(acc==='RECIBIDO')d.rec.set(k,{fecha:parseFecha(String(row[8]||'').replace(/^'/,''),true)});
       else if(acc==='ANULADO')d.rec.delete(k);
+      else if(acc==='ANEMIA'){const f=parseFecha(String(row[8]||'').replace(/^'/,''),true);if(f&&(!d.anemia||f>d.anemia))d.anemia=f}
+      else if(acc==='ANEMIA ANULADA')d.anemia=null;
       else if(acc==='CARNET REVISADO'){const f=parseFecha(String(row[8]||'').replace(/^'/,''),true)||fechaHora(row[0]);if(f&&(!d.rev||f>d.rev))d.rev=f}
     }
   }catch(e){}
@@ -1261,9 +1268,9 @@ async function cargarAtenc(){await cargarRecod();
 }
 function eventosNino(m){
   const t=hoy(),d=atencCargadas?atenc.get(idNino(m)):null;
-  return reglas.map(r=>{const f=fechaRegla(m.fn,r),fin=r.hasta?fechaRegla(m.fn,r.hasta):f,k=claveRegla(r),rc=d&&d.rec.get(k);
+  return reglasDe(m).map(r=>{const f=fechaRegla(m.fn,r),fin=r.hasta?fechaRegla(m.fn,r.hasta):f,k=claveRegla(r),rc=d&&d.rec.get(k);
     const est=rc?'rec':fin<t?((d&&d.rev&&d.rev>=f)?'falta':'sinver'):(f<=addDays(t,30)?'proximo':'futuro');
-    return {...r,k,fecha:f,fin,est,rc,cuando:unidadTxt(r.n,r.u)}}).sort((a,b)=>a.fecha-b.fecha||a.tipo.localeCompare(b.tipo));
+    return {...r,k,fecha:f,fin,est,rc,cuando:r.cuandoTxt||unidadTxt(r.n,r.u)}}).sort((a,b)=>a.fecha-b.fecha||a.tipo.localeCompare(b.tipo));
 }
 function gruposPorFecha(evs){
   const g=[];for(const e of evs){const k=iso(e.fecha);let x=g.find(y=>y.k===k);if(!x){x={k,fecha:e.fecha,fin:e.fin,cuando:e.cuando,items:[]};g.push(x)}x.items.push(e);if(e.fin>x.fin)x.fin=e.fin}
@@ -1286,7 +1293,7 @@ function calendarioHtml(H){
   if(!ninos.length||!reglas.length)return '';
   if(!atencCargadas&&!atencCargando&&fuente==='gsheet'){atencCargando=true;cargarAtenc().finally(()=>{atencCargando=false;if($('ficha').dataset.hog===H.hog&&hogares.get(H.hog))ficha(hogares.get(H.hog))})}
   return `<div class="card"><h2 class="tint-h">Calendario y carnet de los niños</h2>
-    <p class="note" style="margin-top:-4px">Según la edad: CRED (NTS 238-2025), vacunas (esquema 2026) y tamizaje de hemoglobina. En la visita, revisa el carnet: <b>marca lo que recibió</b>, pon la fecha que figura en el carnet y presiona «Registrar». Luego presiona <b>«Carnet revisado»</b>: lo que quedó sin marcar pasa a <b>Falta</b>.</p>
+    <p class="note" style="margin-top:-4px">Según la edad: CRED (NTS 238-2025), vacunas (esquema 2026) y tamizaje de hemoglobina. En la visita, revisa el carnet: <b>marca lo que recibió</b>, pon la fecha que figura en el carnet y presiona «Registrar». Luego presiona <b>«Carnet revisado»</b>: lo que quedó sin marcar pasa a <b>Falta</b>. Si el tamizaje de hemoglobina salió <b>positivo</b>, pon la fecha y presiona <b>«Anemia detectada»</b>: la app agenda los controles de tratamiento a los 2, 4 y 6 meses.</p>
     ${!atencCargadas&&fuente==='gsheet'?'<p class="note">Cargando el historial de atenciones…</p>':''}
     ${ninos.map((m,i)=>{
       const nid=idNino(m),dn=atenc.get(nid),evs=eventosNino(m),e=edad(m.fn);
@@ -1302,7 +1309,9 @@ function calendarioHtml(H){
           <label>Fecha en el carnet <input type="date" data-fecha="${esc(nid)}" value="${iso(t)}"></label>
           <button class="sm" data-registrar="${esc(nid)}">Registrar marcados</button>
           <button class="sm sec" data-revisado="${esc(nid)}">Carnet revisado</button>
+          <button class="sm sec anemia" data-anemia="${esc(nid)}">Anemia detectada (tamizaje positivo)</button>
         </div>
+        ${dn&&dn.anemia?`<p class="anemia-aviso">🩸 <b>En tratamiento de anemia</b> desde el ${fmt(dn.anemia)}. Controles de tratamiento: ${MESES_TRAT.map(x=>fmt(addMonths(dn.anemia,x))).join(' · ')}. <button class="linkbtn" data-quitar-anemia="${esc(nid)}">Quitar</button></p>`:''}
         <p class="note" data-estado="${esc(nid)}" aria-live="polite"></p>
         ${fal.length?`<div class="grupo-h" style="color:var(--warn)">Faltan según el carnet (${fal.length})</div>${listaGrupos(gruposPorFecha(fal),t,nid)}`:''}
         ${pro.length?`<div class="grupo-h">Ahora o en los próximos 30 días</div>${listaGrupos(gruposPorFecha(pro),t,nid)}`:''}
@@ -1324,15 +1333,32 @@ async function escribirAtenc(H,m,filas,est){
 }
 function reabrir(H,nid,msg){ficha(H);const d=document.querySelector(`details.cal[data-nino="${CSS.escape(nid)}"]`);if(d){d.open=true;const p=d.querySelector('[data-estado]');if(p)p.innerHTML=msg}}
 document.addEventListener('click',async e=>{
-  const b=e.target.closest('[data-registrar],[data-revisado],[data-quitar-at],[data-grupo]');if(!b)return;
+  const b=e.target.closest('[data-registrar],[data-revisado],[data-quitar-at],[data-grupo],[data-anemia],[data-quitar-anemia]');if(!b)return;
   const H=hogares.get($('ficha').dataset.hog);if(!H)return;
   if(b.dataset.grupo){const [nid,g]=[b.dataset.grupo.slice(0,b.dataset.grupo.lastIndexOf('|')),b.dataset.grupo.slice(b.dataset.grupo.lastIndexOf('|')+1)];
     document.querySelectorAll(`[data-sel="${CSS.escape(nid)}"][data-g="${g}"]`).forEach(c=>c.checked=true);
     const fi=document.querySelector(`[data-fecha="${CSS.escape(nid)}"]`);if(fi)fi.value=g;return}
-  const nid=b.dataset.registrar||b.dataset.revisado||b.dataset.quitarAt,m=ninoPorId(H,nid);if(!m)return;
+  const nid=b.dataset.registrar||b.dataset.revisado||b.dataset.quitarAt||b.dataset.anemia||b.dataset.quitarAnemia,m=ninoPorId(H,nid);if(!m)return;
   const est=document.querySelector(`[data-estado="${CSS.escape(nid)}"]`)||{innerHTML:''};
-  const regla=k=>reglas.find(r=>claveRegla(r)===k);
+  const regla=k=>reglasDe(m).find(r=>claveRegla(r)===k);
   const d=typeof dondeTxt==='function'?' '+dondeTxt():'';
+  if(b.dataset.anemia){
+    const fv=document.querySelector(`[data-fecha="${CSS.escape(nid)}"]`).value,f=fv?parseFecha(fv):null;
+    if(!f){est.innerHTML='<span class="late">Pon la fecha del tamizaje positivo en «Fecha en el carnet».</span>';return}
+    if(f>hoy()){est.innerHTML='<span class="late">La fecha del tamizaje no puede ser futura.</span>';return}
+    if(f<m.fn){est.innerHTML='<span class="late">La fecha es anterior al nacimiento del niño.</span>';return}
+    b.disabled=true;
+    if(await escribirAtenc(H,m,[{tipo:'Hemoglobina',nombre:'Tamizaje positivo (anemia)',edad:'',fecha:fmt(f),accion:'ANEMIA'}],est)){
+      datosNino(m).anemia=f;
+      reabrir(H,nid,`<span class="ok">Anemia registrada con fecha ${fmt(f)}.</span> Controles de tratamiento: ${MESES_TRAT.map(x=>fmt(addMonths(f,x))).join(', ')}.${d?' ·'+d:''}`);
+    }else b.disabled=false;return;
+  }
+  if(b.dataset.quitarAnemia){
+    b.disabled=true;
+    if(await escribirAtenc(H,m,[{tipo:'Hemoglobina',nombre:'Tamizaje positivo (anemia)',edad:'',fecha:'',accion:'ANEMIA ANULADA'}],est)){
+      datosNino(m).anemia=null;reabrir(H,nid,'Se quitó el registro de anemia y sus controles de tratamiento.');
+    }else b.disabled=false;return;
+  }
   if(b.dataset.registrar){
     const sel=[...document.querySelectorAll(`[data-sel="${CSS.escape(nid)}"]:checked`)].map(c=>regla(c.dataset.k)).filter(Boolean);
     if(!sel.length){est.innerHTML='<span class="late">Primero marca las atenciones que figuran en el carnet.</span>';return}
@@ -2023,11 +2049,18 @@ $('ficha').addEventListener('click',e=>{const b=e.target.closest('button[data-h]
 
 // ---------- agenda ----------
 function parseReglas(t){const out=[],err=[];t.split('\n').forEach((l,i)=>{l=l.trim();if(!l||l.startsWith('#'))return;const p=l.split('|').map(s=>s.trim());const re=/^(\d+)\s*([dma])$/i;const m=p[2]&&p[2].match(re),h=p[3]?p[3].match(re):null;if(p.length<3||!m||(p[3]&&!h)){err.push(i+1);return}out.push({tipo:p[0],nombre:p[1],n:+m[1],u:m[2].toLowerCase(),hasta:h?{n:+h[1],u:h[2].toLowerCase()}:null})});return{out,err}}
-const fechaRegla=(fn,r)=>r.u==='d'?addDays(fn,r.n):addMonths(fn,r.u==='m'?r.n:r.n*12);
+const fechaRegla=(fn,r)=>r.base?addMonths(r.base,r.mm):r.u==='d'?addDays(fn,r.n):addMonths(fn,r.u==='m'?r.n:r.n*12);
+const MESES_TRAT=[2,4,6];
+function reglasTrat(m){
+  const d=atencCargadas?atenc.get(idNino(m)):null;if(!d||!d.anemia)return [];
+  const b=d.anemia,ib=iso(b);
+  return MESES_TRAT.map(x=>({tipo:'Hemoglobina',nombre:`Control de tratamiento de anemia (${x} meses)`,n:'A'+ib+'+'+x,u:'m',base:b,mm:x,cuandoTxt:`a los ${x} meses de detectada la anemia`}));
+}
+const reglasDe=m=>reglas.concat(reglasTrat(m));
 function eventosDe(m,a,b){
   const ev=[];
   if(m.cita&&m.cita>=a&&m.cita<=b)ev.push({fecha:m.cita,tipo:m.gest?'Prenatal':'Cita',nombre:m.tcita||'Cita programada',real:true});
-  if(m.fn)for(const r of reglas){if(recibido(m,r))continue;const f=fechaRegla(m.fn,r);if(f>=a&&f<=b)ev.push({fecha:f,tipo:r.tipo,nombre:r.nombre,real:false})}
+  if(m.fn)for(const r of reglasDe(m)){if(recibido(m,r))continue;const f=fechaRegla(m.fn,r);if(f>=a&&f<=b)ev.push({fecha:f,tipo:r.tipo,nombre:r.nombre,real:false,trat:!!r.base})}
   if(m.gest&&m.fur){const s=[];for(let x=8;x<=32;x+=4)s.push(x);s.push(34,36,37,38,39,40);for(const x of s){const f=addDays(m.fur,x*7);if(f>=a&&f<=b)ev.push({fecha:f,tipo:'Prenatal',nombre:'Control prenatal (semana '+x+')',real:false})}}
   return ev;
 }
@@ -2064,7 +2097,7 @@ function render(){
     return `<tr><td><b>${fmt(e.fecha)}</b><br>${d===0?'hoy':d===1?'mañana':d<0?`<span class="late">atrasado ${-d} d</span>`:''}</td>
     <td>${esc(nombrePropio(e.m.H.tit))}<br><span class="est">DNI ${esc(e.m.H.dniTit)} · ${esc(lugar(e.m))}</span></td>
     <td>${c||'<span class="late">sin número</span>'}</td><td>${esc(nombrePropio(e.m.nombre))}</td><td>${edadTxt(e.m.fn,e.fecha)}</td>
-    <td><span class="tag t-${esc(e.tipo)}">${esc(e.tipo)}</span><br>${esc(e.nombre)}<br>${e.real?'<span class="real">cita real</span>':'<span class="est">estimada por edad</span>'}</td>
+    <td><span class="tag t-${esc(e.tipo)}">${esc(e.tipo)}</span><br>${esc(e.nombre)}<br>${e.real?'<span class="real">cita real</span>':e.trat?'<span class="est">según la fecha en que se detectó la anemia</span>':'<span class="est">estimada por edad</span>'}</td>
     <td>${esc(e.m.eess)}</td>
     <td>${c?`<a class="wa" href="https://wa.me/51${c}?text=${encodeURIComponent(mensaje(e))}" target="_blank" rel="noopener">WhatsApp</a><br>`:''}<button class="sm sec" data-c="${i}" style="margin-top:4px">Copiar mensaje</button> <button class="sm sec" data-f="${esc(e.m.H.dniTit)}" style="margin-top:4px">Ver familia</button></td></tr>`}).join('');
   pintarGestantes(fd,fc);
@@ -2079,6 +2112,13 @@ $('tabla').addEventListener('click',ev=>{
   render();
 }));
 $('fDist').addEventListener('change',()=>{llenarCom();render()});
+function migrarHb(t){
+  if(!t||!/Tamizaje de hemoglobina \| 4m/.test(t)||!/Tamizaje de hemoglobina \| 28m/.test(t))return t;
+  const nuevas=REGLAS_EJEMPLO.split('\n').filter(l=>/^Hemoglobina \| Tamizaje de hemoglobina \||^# Hemoglobina:/.test(l));
+  const resto=t.split('\n').filter(l=>!/^\s*Hemoglobina\s*\|\s*Tamizaje de hemoglobina\s*\|/.test(l));
+  while(resto.length&&!resto[resto.length-1].trim())resto.pop();
+  return resto.concat(nuevas).join('\n');
+}
 function aplicarReglas(){const{out,err}=parseReglas($('reglas').value);reglas=out;store('reglasJuntos_v2',$('reglas').value);$('reglasInfo').innerHTML=`${out.length} reglas activas.`+(err.length?` <span class="late">Líneas con error: ${err.join(', ')}</span>`:'');render()}
 $('guardar').onclick=aplicarReglas;$('reset').onclick=()=>{$('reglas').value=REGLAS_EJEMPLO;aplicarReglas()};
 function revisarPlantilla(){const el=$('plantInfo');if(!el)return;el.innerHTML=plantillaMala($('plantilla').value)?'<span class="late">Este texto no parece un mensaje (le faltan {titular}, {miembro} o {atencion}, o tiene la tabla de reglas pegada). Mientras tanto se envía el mensaje de ejemplo.</span>':'<span class="ok">Mensaje listo.</span>'}
@@ -3209,7 +3249,7 @@ async function descargarCSE(btn){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('#cseDescargar');if(b)descargarCSE(b)});
 
-$('reglas').value=load('reglasJuntos_v2')||REGLAS_EJEMPLO;
+$('reglas').value=migrarHb(load('reglasJuntos_v2'))||REGLAS_EJEMPLO;
 {const g=load('plantillaJuntos');$('plantilla').value=(g&&!plantillaMala(g))?g:PLANTILLA_EJEMPLO;if(g&&plantillaMala(g))store('plantillaJuntos',PLANTILLA_EJEMPLO);revisarPlantilla()}
 aplicarReglas();
 }
